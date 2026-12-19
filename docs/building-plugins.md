@@ -81,6 +81,8 @@ Targets: motion starts within two frames of the click, no dropped frames, no wor
 - Touch targets about 42 px, inputs with `font-size: 16px` (iOS zooms in on smaller ones), `touch-action: manipulation`.
 - `100dvh` and `env(safe-area-inset-*)` for anything that fills the screen.
 - A side panel is narrow inside a wide window, so lay out by container queries, not by the window.
+- `openTab` returns false for the first frames after a thread opens. Try again for up to a second before you show an error
+  (`openWhenReady` in `plugins/background-tasks/open-request.tsx`).
 
 ## Inside bb's own page
 

@@ -50,6 +50,23 @@ export function takeRequest(threadId: string, now = Date.now()): OpenRequest | n
   return now - request.at <= REQUEST_TTL_MS ? request : null;
 }
 
+/** How long a declined tab is tried again: the panel of a thread that has just opened accepts none for a few frames. */
+export const PANEL_READY_MS = 1_000;
+const RETRY_MS = 50;
+
+/** Tries until the panel accepts the tab, then gives up with `onDeclined`. Returns what stops it. */
+export function openWhenReady(tryOpen: () => boolean, onDeclined: () => void): () => void {
+  const until = Date.now() + PANEL_READY_MS;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const attempt = () => {
+    if (tryOpen()) return;
+    if (Date.now() >= until) onDeclined();
+    else timer = setTimeout(attempt, RETRY_MS);
+  };
+  attempt();
+  return () => clearTimeout(timer);
+}
+
 export const tabTitle = (description: string) => (description.length > 40 ? description.slice(0, 39) + "…" : description);
 
 /** Renders nothing visible; opens task tabs in this thread's side panel. */
@@ -58,9 +75,14 @@ export function TaskTabOpener({ threadId }: ExperimentalThreadHeaderRowProps) {
   const marker = useRef<HTMLSpanElement>(null);
   const [mountedAt] = useState(() => Date.now());
   const current = useSyncExternalStore(subscribe, () => pending, () => null);
+  const stop = useRef<() => void>(() => undefined);
+  useEffect(() => () => stop.current(), []);
   const open = (itemId: string, title: string) => {
-    const opened = panel.openTab({ tab: TASK_TAB, params: { threadId, itemId }, title: tabTitle(title) });
-    if (!opened) toast.error("Не удалось открыть вкладку задачи в этом треде.");
+    stop.current();
+    stop.current = openWhenReady(
+      () => panel.openTab({ tab: TASK_TAB, params: { threadId, itemId }, title: tabTitle(title) }),
+      () => toast.error("Не удалось открыть вкладку задачи в этом треде."),
+    );
   };
   const openRef = useRef(open);
   useEffect(() => {
