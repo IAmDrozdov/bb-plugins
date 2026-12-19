@@ -1,0 +1,23 @@
+# Allowlist: everything is ignored unless its kind is named below.
+*
+!*/
+!*.ts
+!*.tsx
+!*.css
+!*.md
+!*.sh
+!package.json
+!package-lock.json
+!tsconfig.json
+!components.json
+!.gitignore
+!/.bb/plugins.json
+!/screenshots.sha256
+!/plugins/*/screenshots/*.png
+!/plugins/*/*.svg
+
+# Never, whatever the kind.
+node_modules/
+dist/
+*.local.*
+.env*

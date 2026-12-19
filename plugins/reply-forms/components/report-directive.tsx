@@ -1,0 +1,197 @@
+// `::report{file="…"}`: a local HTML report shown in the reply, in a sandboxed frame.
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { experimental_WideBlock as WideBlock, useRpc } from "@get-bb/plugin-sdk/app";
+import type { PluginMessageDirectiveProps, PluginRpcResult } from "@get-bb/plugin-sdk/app";
+import type { rpcContract } from "../server";
+import { Button } from "@/components/ui/button";
+import { openFocusView, type FocusView } from "@/lib/focus-view";
+import { mobileReport } from "@/lib/mobile-report";
+import { strings } from "@/lib/strings";
+import "./report-preview.css";
+
+const BRIDGE = "bb-reply-forms";
+const DEFAULT_HEIGHT = 520;
+
+type Report = PluginRpcResult<(typeof rpcContract)["report_read"]>;
+
+// Runs inside the frame: reports the page height and hands web links to the host to open.
+const FRAME_SCRIPT = `(function(){var last;function size(){var r=document.documentElement;var v=Math.ceil(r.scrollHeight>r.clientHeight?r.scrollHeight:r.getBoundingClientRect().height);if(v===last)return;last=v;parent.postMessage({source:"${BRIDGE}",type:"height",height:v},"*");}
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!e.defaultPrevented&&!document.querySelector("dialog[open]"))parent.postMessage({source:"${BRIDGE}",type:"escape"},"*");});
+if(window.ResizeObserver){new ResizeObserver(size).observe(document.documentElement);}
+window.addEventListener("resize",function(){last=undefined;size();});
+document.addEventListener("DOMContentLoaded",size);window.addEventListener("load",size);
+document.addEventListener("click",function(e){var a=e.target&&e.target.closest?e.target.closest("a[href]"):null;if(!a)return;var h=a.getAttribute("href")||"";if(h.charAt(0)==="#")return;var u;try{u=new URL(h,document.baseURI);}catch(x){return;}e.preventDefault();if(!/^https?:$/.test(u.protocol))return;parent.postMessage({source:"${BRIDGE}",type:"open",url:u.href},"*");},true);})();`;
+
+/** The report with the frame script added before `</body>`. */
+export function withFrameScript(html: string): string {
+  const script = `<script>${FRAME_SCRIPT}</script>`;
+  const at = html.toLowerCase().lastIndexOf("</body>");
+  return at === -1 ? html + script : html.slice(0, at) + script + html.slice(at);
+}
+
+function clampHeight(raw: string | undefined): number {
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) return DEFAULT_HEIGHT;
+  return Math.min(2000, Math.max(160, Math.round(value)));
+}
+
+export function ReportDirective({ attributes, source }: PluginMessageDirectiveProps) {
+  const t = strings();
+  const rpc = useRpc<typeof rpcContract>();
+  const file = (attributes.file ?? "").trim();
+  const [report, setReport] = useState<Report | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [reloads, setReloads] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const [pageHeight, setPageHeight] = useState<number | null>(null);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const frameId = useId();
+  const preview = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const focusView = useRef<FocusView | null>(null);
+
+  const collapse = useCallback(async () => {
+    const view = focusView.current;
+    if (view === null) return;
+    await view.collapse();
+    if (focusView.current !== view) return;
+    focusView.current = null;
+    setExpanded(false);
+  }, []);
+
+  useEffect(() => {
+    if (file === "") return;
+    let live = true;
+    rpc.call("report_read", { file }).then(
+      (result) => {
+        if (!live) return;
+        setReport(result);
+        setFailure(null);
+      },
+      (cause: unknown) => {
+        if (live) setFailure(cause instanceof Error ? cause.message : String(cause));
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [rpc, file, reloads]);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (frame.current === null || event.source !== frame.current.contentWindow) return;
+      const data: unknown = event.data;
+      if (typeof data !== "object" || data === null) return;
+      const message = data as { source?: unknown; type?: unknown; height?: unknown; url?: unknown };
+      if (message.source !== BRIDGE) return;
+      if (message.type === "escape") void collapse();
+      // In the full-window view the frame fills the window, so its height says nothing about the page.
+      if (
+        message.type === "height" &&
+        !preview.current?.matches(":popover-open") &&
+        typeof message.height === "number" &&
+        message.height > 0
+      ) {
+        setPageHeight(Math.ceil(message.height));
+      }
+      // The page is untrusted: a link opens only from the reader's own click inside it.
+      if (
+        message.type === "open" &&
+        typeof message.url === "string" &&
+        /^https?:\/\//.test(message.url) &&
+        navigator.userActivation?.isActive === true &&
+        document.activeElement === frame.current
+      ) {
+        window.open(message.url, "_blank", "noopener,noreferrer");
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [collapse]);
+
+  const html = report?.kind === "html" ? report.content : null;
+  const srcDoc = useMemo(() => (html === null ? null : withFrameScript(mobileReport(html))), [html]);
+
+  const shown = html !== null && failure === null;
+  useLayoutEffect(() => {
+    if (!shown) setExpanded(false);
+    if (!expanded || !shown || preview.current === null) return;
+    const view = openFocusView(preview.current);
+    focusView.current = view;
+    // Focus leaves the composer, which is now out of sight.
+    toggle.current?.focus({ preventScroll: true });
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      // bb must not act on this Escape too.
+      event.preventDefault();
+      event.stopPropagation();
+      void collapse();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      focusView.current = null;
+      view.dispose();
+    };
+  }, [expanded, shown, collapse]);
+
+  const note = (text: string, extra?: readonly string[]) => (
+    <div className="my-3 [overflow-wrap:anywhere] rounded-lg border border-border bg-card p-3 text-sm text-card-foreground">
+      <p className="text-destructive">{text}</p>
+      {extra === undefined || extra.length === 0 ? null : (
+        <p className="mt-1 text-xs text-muted-foreground">
+          {t.reportAllowed} {extra.join(", ")}
+        </p>
+      )}
+      <code className="mt-2 block break-all font-mono text-xs text-muted-foreground">{source}</code>
+    </div>
+  );
+
+  if (file === "") return note(t.reportNoFile);
+  if (failure !== null) return note(failure);
+  if (report === null) return <p className="my-3 text-sm text-muted-foreground">{t.reportLoading}</p>;
+  if (report.kind === "error") {
+    return note(t.reportErrors[report.code], report.code === "not-allowed" ? report.roots : undefined);
+  }
+
+  const collapsed = clampHeight(attributes.height);
+  const height = pageHeight === null ? collapsed : Math.min(pageHeight, collapsed);
+
+  return (
+    <WideBlock fit="fill" className="my-3 bb-report-preview">
+      <div ref={preview} data-report-frame="">
+        <div className="mb-1.5 flex items-center justify-between gap-3">
+          <span className="min-w-0 truncate font-mono text-xs text-muted-foreground" title={report.path}>
+            {report.name}
+          </span>
+          <span data-report-toolbar="" className="relative flex shrink-0 items-center gap-1">
+            <Button
+              ref={toggle}
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-expanded={expanded}
+              aria-controls={frameId}
+              onClick={() => (expanded ? void collapse() : setExpanded(true))}
+            >
+              {expanded ? t.reportCollapse : t.reportExpand}
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setReloads((value) => value + 1)}>
+              {t.reportReload}
+            </Button>
+          </span>
+        </div>
+        <iframe
+          id={frameId}
+          ref={frame}
+          key={report.sha256}
+          title={report.name}
+          srcDoc={srcDoc ?? ""}
+          sandbox="allow-scripts allow-forms"
+          className="block w-full rounded-lg border border-border bg-white"
+          style={{ height }}
+        />
+      </div>
+    </WideBlock>
+  );
+}

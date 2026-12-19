@@ -1,0 +1,34 @@
+{
+  "name": "bb-plugin-inline-vis-wide",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "bb": ">=0.52",
+    "bbPluginSdk": ">=0.6.255"
+  },
+  "bb": {
+    "name": "Wide HTML previews & narration",
+    "description": "Expand HTML previews and listen to reports narrated in a child thread on the same agent.",
+    "branding": {
+      "icon": "Maximize2"
+    },
+    "server": "./server.ts",
+    "app": "./app.ts",
+    "skills": []
+  },
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "0.6.255",
+    "@types/html-to-text": "9.0.4",
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.3",
+    "typescript": "7.0.2"
+  },
+  "dependencies": {
+    "html-to-text": "10.0.1",
+    "zod": "4.6.7"
+  },
+  "scripts": {
+    "typecheck": "tsc"
+  }
+}

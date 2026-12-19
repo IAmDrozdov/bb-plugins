@@ -1,0 +1,117 @@
+/* A narrow panel can also sit inside a wide desktop window. */
+.today-scroll { container: today / inline-size; }
+.today-page { overflow-wrap: anywhere; }
+.today-head { flex-wrap: wrap; }
+.today-head > :first-child { flex-basis: 210px; }
+.today-actions { max-width: 100%; flex-wrap: wrap; }
+.today-actions.invisible { display: none; }
+.today-actions [role=tablist] { flex-shrink: 0; max-width: 100%; }
+.today-subhead { flex-wrap: wrap; }
+.today-subhead > p { flex-basis: 120px; }
+.today-subhead > :last-child { margin-left: auto; }
+.today-subhead > :last-child:empty { display: none; }
+
+@container today (max-width: 760px) {
+  .today-page { padding: 18px 12px max(36px, env(safe-area-inset-bottom)); }
+  .today-page > header { margin-bottom: 20px; }
+  .today-page > header + div { gap: 16px; }
+  .today-tabs, .today-head { min-height: 0; padding: 10px 14px; gap: 8px; }
+  .today-head > :first-child { flex-basis: 100%; }
+  .today-head h2 button { min-height: 36px; }
+  .today-head p { font-size: 13px; margin-top: 0; }
+  .today-actions { width: 100%; justify-content: space-between; gap: 4px; }
+  .today-actions > button { padding-inline: 8px; gap: 5px; }
+  .today-body { padding: 0 14px 14px; }
+  .today-tabs > button { width: 38px; height: 40px; }
+  .today-page [role=tablist] { flex: 1 1 auto; }
+  .today-page [role=tab] { flex: 1; padding-inline: 7px; min-height: 38px; }
+  .today-actions [role=tablist]:has(:nth-child(4)) { flex-basis: 100%; order: 1; }
+  .today-subhead { gap: 4px; }
+  .today-subhead > p { font-size: 13px; }
+  .today-return { display: inline-flex; }
+  .today-task { gap: 9px; }
+  .today-task > button:last-child { width: 40px; height: 40px; margin: -8px 0; }
+  .today-prs { margin: 0 -14px -14px; }
+  .today-pr { flex-wrap: wrap; padding: 4px 12px 8px; gap: 0 4px; }
+  .today-pr > :first-child { flex: 1 0 100%; gap: 10px; padding: 8px 2px 4px; }
+  .today-pr .truncate, .today-disk-item .truncate, .today-area .truncate {
+    white-space: normal; overflow-wrap: anywhere; text-overflow: clip;
+  }
+  .today-pr > [aria-hidden=true] { display: none; }
+  .today-pr > :not(:first-child), .today-pr > span > button {
+    white-space: normal; height: auto; max-width: 100%; min-height: 38px;
+  }
+  .today-area { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
+  .today-area > :nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
+  .today-disk-item { gap: 8px; }
+  .today-disk-item > div > div { flex-wrap: wrap; gap: 4px; }
+  .today-cleanup { padding: 10px; }
+  .today-cleanup > :last-child { gap: 6px; justify-content: space-between; }
+  .today-cleanup > :last-child button { padding-inline: 8px; }
+}
+@container today (max-width: 365px) {
+  .today-page [role=tab] { padding-inline: 4px; font-size: 12px; }
+  .today-subhead > div { gap: 0; }
+  .today-subhead > div > button { padding-inline: 6px; }
+  .today-body form button { padding-inline: 10px; }
+}
+@media (pointer: coarse) {
+  .today-page button:not([role=checkbox]):not(.today-heat-cell), .today-page input { min-height: 42px; touch-action: manipulation; }
+  .today-page input { font-size: 16px; }
+  .today-page [role=checkbox] { width: 20px; height: 20px; position: relative; margin-top: 2px; }
+  .today-page [role=checkbox]::after { content: ""; position: absolute; inset: -10px; }
+  .today-subhead button[aria-label] { min-width: 40px; }
+  .today-page .today-pr > a { min-height: 42px; }
+}
+@media (max-height: 500px) {
+  .today-head, .today-tabs { position: static; }
+}
+
+/* Keep all fourteen days on one axis. Session names and exact values have
+   their own tap targets below it when there is too little space for labels. */
+.today-chart { container: usage / inline-size; }
+@container usage (max-width: 720px) {
+  .today-chart .ut { height: auto; }
+  .today-chart .ut-bar { flex-wrap: wrap; gap: 6px; }
+  .today-chart .ut-bar .ut-nav { flex: 1 1 100%; justify-content: space-between; }
+  .today-chart .ut-bar .ut-nav > .ut-nav { flex: 0 1 auto; }
+  .today-chart .ut-nav .ut-step { height: 42px; width: 42px; flex: none; }
+  .today-chart .ut-back, .today-chart .ut-pill { min-height: 40px; }
+  .today-chart .ut-date { min-width: 0; font-size: 12px; }
+  .today-chart .ut-plot { flex: none; height: clamp(155px, 30dvh, 260px); margin-left: 42px; }
+  .today-chart .ut-tick span { right: calc(100% + 5px); font-size: 10px; }
+  .today-chart .ut-key { grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: none; }
+  .today-chart .ut-key:has(+ .ut-list:not([hidden])) { display: none; }
+  .today-chart .ut-sessions { counter-reset: session; }
+  .today-chart .ut-sessions > div::before { counter-increment: session; content: counter(session); }
+  .today-chart .ut-sessions > div > * { display: none; }
+  .today-chart .ut-list { display: grid; min-width: 0; font-size: 13px; }
+  .today-chart .ut-list > * { border-top: 1px solid var(--border); }
+  .today-chart .ut-list :is(button, summary) {
+    display: grid; width: 100%; grid-template-columns: 32px minmax(0, 1fr);
+    gap: 3px 6px; align-items: start; padding: 10px 0; text-align: left;
+    cursor: pointer; min-height: 46px; border-radius: 0;
+  }
+  .today-chart .ut-list :is(span:not(.ut-index), small) { grid-column: 2; }
+  .today-chart .ut-list span:not(.ut-index) { text-wrap: pretty; }
+  .today-chart .ut-list small { font-size: 12px; }
+  .today-chart .ut-index { display: flex; align-items: center; gap: 5px; grid-row: 1 / 3; }
+  .today-chart .ut-index i { width: 9px; height: 9px; border-radius: 3px; }
+  .today-chart .ut-list summary > span:nth-child(2)::after { content: " ▾"; }
+  .today-chart .ut-list details[open] summary > span:nth-child(2)::after { content: " ▴"; }
+  .today-chart .ut-list summary::-webkit-details-marker { display: none; }
+}
+@container usage (max-width: 360px) {
+  .today-chart .ut-nav { gap: 3px; }
+  .today-chart .ut-pace { font-size: 11px; gap: 4px; }
+  .today-chart .ut-pace::before { width: 14px; }
+  .today-chart .ut-dates b { font-size: 11px; }
+  .today-chart .ut-dates small { font-size: 9px; }
+  .today-chart .ut-summary { width: 100%; text-align: center; }
+  .today-chart .ut-options:has([data-r=zoom]:not([hidden])) { width: 100%; justify-content: space-between; }
+}
+@container today (max-width: 425px) {
+  .today-usage-views [role=tab] { padding-inline: 2px; font-size: 12px; white-space: nowrap; }
+  .today-actions > button[aria-haspopup] { white-space: normal; height: auto; flex: 1 1 140px; }
+  .today-actions > button[aria-haspopup] > span.text-muted-foreground { font-size: 11px; }
+}

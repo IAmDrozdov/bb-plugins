@@ -1,0 +1,358 @@
+/* The full-window view (focus-view.ts). */
+[data-inline-vis-frame]:popover-open {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100vw;
+  height: 100dvh !important;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: max(var(--bb-window-title-bar-height, 0px), env(safe-area-inset-top), 40px) 12px max(12px, env(safe-area-inset-bottom));
+  background: var(--background);
+  color: var(--foreground);
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+[data-inline-vis-frame]:popover-open iframe {
+  height: 100% !important;
+}
+
+/* The sidebar would open behind the view. */
+[data-inline-vis-frame]:popover-open a[aria-label$=" in sidebar"] {
+  display: none;
+}
+
+/* The toolbar moves into the title bar row, clear of the document and the macOS window buttons. */
+[data-inline-vis-frame]:popover-open > div:has(> .bb-local-inline-vis-expand) {
+  top: max(6px, env(safe-area-inset-top));
+  right: 12px;
+  opacity: 1;
+}
+
+.bb-local-inline-vis-expand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding-inline: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--background) 90%, transparent);
+  color: var(--muted-foreground);
+  box-shadow: var(--shadow-xs);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.bb-local-inline-vis-expand:hover {
+  color: var(--foreground);
+}
+
+.bb-local-inline-vis-expand:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.bb-local-inline-vis-expand svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+[data-inline-vis-frame] > div:has(> .bb-local-inline-vis-expand) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (hover: hover) {
+  [data-inline-vis-frame]:not(:hover):not(:focus-within)
+    > div:has(> .bb-local-inline-vis-expand)
+    > :is(button, a):not(.bb-local-inline-vis-expand, .bb-local-inline-vis-narrate, .bb-save-report) {
+    opacity: 0;
+  }
+}
+
+[data-inline-vis-frame] > div:has(> .bb-local-inline-vis-narrate) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 1;
+}
+
+:is(.bb-local-inline-vis-narrate, .bb-save-report) {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding-inline: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--background) 94%, transparent);
+  color: var(--muted-foreground);
+  box-shadow: var(--shadow-xs);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+:is(.bb-local-inline-vis-narrate, .bb-save-report):hover {
+  color: var(--foreground);
+}
+
+:is(.bb-local-inline-vis-narrate, .bb-save-report):disabled {
+  cursor: progress;
+}
+
+:is(.bb-local-inline-vis-narrate, .bb-save-report):focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.bb-report-feedback {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: max-content;
+  max-width: min(18rem, 75vw);
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 12px;
+}
+
+.bb-report-feedback:empty {
+  display: none;
+}
+
+.bb-report-player {
+  display: grid;
+  gap: 6px;
+  margin-block: 8px;
+  max-width: 32rem;
+}
+
+.bb-report-player audio {
+  width: 100%;
+}
+
+.bb-report-player a {
+  justify-self: start;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  text-decoration: underline;
+}
+
+.bb-save-report-status:not(:empty) {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: max-content;
+  max-width: min(18rem, 75vw);
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--destructive);
+  font-size: 12px;
+}
+
+.bb-saved-reports {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  gap: 12px;
+  padding: 12px;
+  color: var(--foreground);
+  font-size: 13px;
+}
+
+.bb-saved-reports button, .bb-saved-reports select {
+  border-radius: 6px;
+  padding: 5px 8px;
+  color: inherit;
+  background: var(--background);
+  border: 1px solid var(--border);
+}
+
+.bb-saved-reports button { cursor: pointer; }
+.bb-saved-reports button:hover { background: var(--accent); }
+
+.bb-saved-report-list {
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bb-saved-reports:has(.bb-saved-report-preview) .bb-saved-report-list {
+  max-height: min(32%, 16rem);
+  flex-shrink: 0;
+}
+
+.bb-saved-report-list button {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  text-align: start;
+  gap: 10px;
+  width: 100%;
+  border-color: transparent;
+}
+
+.bb-saved-report-list button span { overflow-wrap: anywhere; }
+.bb-saved-report-list small { flex-shrink: 0; color: var(--muted-foreground); }
+.bb-saved-report-list button[aria-pressed="true"] { background: var(--accent); }
+
+.bb-saved-report-preview {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bb-saved-report-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bb-saved-report-preview iframe {
+  display: block;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: white;
+}
+
+/* The browser interpolates position and size between the two layouts. Keep
+   each snapshot at its natural aspect ratio so the text doesn't stretch. */
+::view-transition-group(bb-chat-document) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(.24, .72, .19, 1);
+}
+
+:root:active-view-transition-type(bb-doc-close)::view-transition-group(bb-chat-document) {
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(.32, .04, .18, 1);
+}
+
+::view-transition-image-pair(bb-chat-document) {
+  background: var(--background);
+}
+
+::view-transition-old(bb-chat-document),
+::view-transition-new(bb-chat-document) {
+  width: 100%;
+  height: auto;
+  mix-blend-mode: normal;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+
+::view-transition-old(bb-chat-document) { animation-name: bb-doc-out; }
+::view-transition-new(bb-chat-document) { animation-name: bb-doc-in; }
+
+/* Keep the handoff short while line breaks and toolbar positions change. */
+@keyframes bb-doc-out {
+  0%, 10% { opacity: 1; filter: none; }
+  20% { opacity: 1; filter: blur(2px); }
+  30%, 100% { opacity: 0; filter: blur(3px); }
+}
+
+@keyframes bb-doc-in {
+  0%, 12% { opacity: 0; filter: blur(3px); }
+  29% { opacity: 1; filter: blur(1px); }
+  36%, 100% { opacity: 1; filter: none; }
+}
+
+/* The inline layout comes into focus later on the return trip. */
+:root:active-view-transition-type(bb-doc-close)::view-transition-old(bb-chat-document),
+:root:active-view-transition-type(bb-doc-close)::view-transition-new(bb-chat-document) {
+  animation-delay: 65ms;
+  animation-duration: 255ms;
+}
+
+:root:active-view-transition-type(bb-doc-open, bb-doc-close)::view-transition {
+  background: black;
+}
+
+:root:active-view-transition-type(bb-doc-open)::view-transition-image-pair(root) {
+  animation: bb-doc-dim 320ms ease-out both;
+}
+
+:root:active-view-transition-type(bb-doc-close)::view-transition-image-pair(root) {
+  animation: bb-doc-dim 320ms ease-in reverse both;
+}
+
+@keyframes bb-doc-dim {
+  from { opacity: 1; }
+  to { opacity: .88; }
+}
+
+/* Keep the toolbar out of the report itself. A fixed overlay intercepts
+   taps on controls at the top of a sandboxed page. */
+@media (pointer: coarse), (max-width: 640px) {
+  [data-inline-vis-frame]:has(.bb-local-inline-vis-expand) {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    min-height: 180px;
+  }
+  [data-inline-vis-frame]:popover-open {
+    min-height: 0;
+    padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  }
+  [data-inline-vis-frame]:has(.bb-local-inline-vis-expand) > iframe {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+  }
+  [data-inline-vis-frame]:has(.bb-local-inline-vis-expand) > div:has(> .bb-local-inline-vis-expand) {
+    position: relative;
+    inset: auto;
+    order: -1;
+    flex: none;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 5px;
+    z-index: 1;
+    opacity: 1;
+  }
+  [data-inline-vis-frame] .bb-local-inline-vis-expand span { display: none; }
+  [data-inline-vis-frame] .bb-local-inline-vis-expand svg { width: 18px; height: 18px; }
+  [data-inline-vis-frame] > div:has(> .bb-local-inline-vis-expand) :is(button, a) {
+    min-height: 44px;
+    min-width: 44px;
+    justify-content: center;
+    font-size: 13px;
+  }
+  [data-inline-vis-frame] .bb-report-feedback, .bb-save-report-status { overflow-wrap: anywhere; }
+  .bb-saved-reports { padding-bottom: max(12px, env(safe-area-inset-bottom)); gap: 8px; overflow-wrap: anywhere; }
+  .bb-saved-reports :is(select, button) { max-width: 100%; min-height: 44px; }
+  .bb-saved-report-tools label { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .bb-saved-report-tools select { min-width: 0; font-size: 16px; }
+  .bb-report-player { grid-template-columns: minmax(0,1fr); }
+  .bb-report-player audio { min-width: 0; }
+  .bb-report-player a { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; }
+}
+@media (pointer: coarse) and (max-height: 500px) {
+  .bb-saved-reports:has(.bb-saved-report-preview) .bb-saved-report-list { max-height: 52px; }
+}

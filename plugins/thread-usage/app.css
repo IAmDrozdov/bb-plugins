@@ -1,0 +1,328 @@
+.tu-panel {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px;
+}
+.tu {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 14px;
+  color: var(--foreground);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.tu .tu-head,
+.tu .tu-row,
+.tu .tu-controls,
+.tu .tu-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.tu .tu-row {
+  flex-wrap: wrap;
+  gap: 5px 16px;
+}
+.tu .tu-head,
+.tu .tu-between {
+  justify-content: space-between;
+}
+.tu .tu-stack {
+  min-width: 0;
+  display: grid;
+}
+.tu .tu-title {
+  font-weight: 500;
+  font-size: 14px;
+}
+.tu .tu-muted {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.tu .tu-controls input,
+.tu .tu-controls select {
+  border-radius: 6px;
+  border: 1px solid var(--input);
+  padding: 6px 9px;
+  min-width: 0;
+  background-color: var(--background);
+  color: inherit;
+  text-overflow: ellipsis;
+}
+.tu .tu-controls > :first-child {
+  flex: 1;
+}
+.tu button,
+.tu label,
+.tu select {
+  cursor: pointer;
+}
+.tu button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.tu button:hover {
+  color: var(--foreground);
+}
+.tu .tu-link {
+  color: var(--file-accent);
+  font-weight: 500;
+}
+.tu .tu-link:hover {
+  text-decoration: underline;
+}
+.tu .tu-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--surface-recessed);
+}
+.tu .tu-stats b {
+  font-size: 21px;
+  font-weight: 550;
+  letter-spacing: -0.025em;
+}
+.tu .tu-bar {
+  display: flex;
+  height: 9px;
+  border-radius: 4px;
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+.tu .tu-fresh {
+  background: var(--file-accent);
+}
+.tu .tu-read {
+  background: var(--success);
+}
+.tu .tu-write {
+  background: var(--pr-merged);
+}
+.tu .tu-out {
+  background: var(--warning);
+}
+.tu .tu-failed {
+  background: var(--destructive);
+}
+.tu .tu-turn {
+  background: var(--muted-foreground);
+  opacity: 0.58;
+}
+.tu .tu-key,
+.tu .tu-breakdown {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.tu .tu-key b {
+  margin-left: 3px;
+  color: var(--foreground);
+  font-weight: 550;
+}
+.tu .tu-dot {
+  display: inline-block;
+  vertical-align: 1px;
+  border-radius: 2px;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+}
+.tu .tu-note {
+  padding: 9px;
+  font-size: 12px;
+  color: var(--warning-text);
+  border-left: 2px solid var(--warning);
+}
+.tu .tu-tabs {
+  gap: 16px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+}
+.tu .tu-tabs button {
+  white-space: nowrap;
+  padding: 6px 0 8px;
+  color: var(--muted-foreground);
+  border-bottom: 2px solid transparent;
+}
+.tu .tu-tabs button[aria-pressed="true"] {
+  border-color: var(--foreground);
+  color: var(--foreground);
+  font-weight: 550;
+}
+.tu .tu-tabs span {
+  margin-left: 5px;
+  font-size: 11px;
+}
+.tu .tu-axis {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.tu .tu-cut {
+  text-align: left;
+  max-width: calc(100% - 78px);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.tu .tu-track {
+  display: grid;
+  gap: 3px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.tu .tu-grid {
+  padding: 4px 0;
+  border-right: 1px solid var(--border);
+  margin-top: 3px;
+  background:
+    linear-gradient(to right, var(--border) 1px, transparent 1px) 0 0/25% 100%,
+    var(--surface-recessed);
+}
+.tu .tu-lane {
+  position: relative;
+  height: 11px;
+}
+.tu .tu-segment {
+  display: block;
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  min-width: 2px;
+  padding: 0;
+  border-radius: 2px;
+  border-right: 1px solid var(--background);
+}
+.tu .tu-segment:hover,
+.tu .tu-segment:focus-visible {
+  z-index: 1;
+  outline: 1px solid var(--foreground);
+}
+.tu .tu-inspect {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  font-size: 12px;
+  padding: 9px 10px;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.tu .tu-scroll {
+  overflow-x: auto;
+}
+.tu table {
+  font-size: 12px;
+  width: 100%;
+  border-collapse: collapse;
+}
+.tu td,
+.tu th {
+  text-align: right;
+  white-space: nowrap;
+  padding: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.tu th {
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.tu td:first-child,
+.tu th:first-child {
+  text-align: left;
+  padding-left: 0;
+}
+.tu .tu-entry {
+  display: grid;
+  gap: 3px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.tu .tu-workflow {
+  display: grid;
+  gap: 7px;
+}
+.tu .tu-entry .tu-link {
+  text-align: left;
+}
+.tu .tu-foot {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+@container (max-width: 620px) {
+  .tu .tu-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tu .tu-stats b {
+    font-size: 18px;
+  }
+  .tu .tu-tabs {
+    gap: 12px;
+    font-size: 12px;
+  }
+  .tu .tu-axis span:nth-child(even) {
+    display: none;
+  }
+  .tu .tu-controls select:not(:first-child) {
+    max-width: 46%;
+  }
+}
+.tu .tu-step { display: none; }
+.tu .tu-segment[aria-pressed=true] {
+  z-index: 1;
+  outline: 2px solid var(--foreground);
+}
+@media (pointer: coarse) {
+  .tu .tu-step {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .tu .tu-step button { color: var(--file-accent); padding: 0 8px; }
+  .tu .tu-step button:disabled { opacity: .4; }
+  .tu .tu-lane { height: 28px; }
+  .tu .tu-inspect { padding: 8px 10px 0; }
+  .tu .tu-inspect > span { display: block; max-height: 20dvh; overflow-y: auto; }
+  .tu button:not(.tu-segment), .tu label, .tu .tu-controls :is(input, select) { min-height: 44px; }
+  .tu .tu-controls :is(input, select) { font-size: 16px; }
+  .tu label { display: inline-flex; gap: 8px; align-items: center; }
+  .tu label input { width: 20px; height: 20px; }
+}
+@container (max-width: 500px) {
+  .tu .tu-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px;
+    background: var(--surface-recessed);
+    padding: 3px;
+    border-radius: 10px;
+    border: 0;
+  }
+  .tu .tu-tabs button { border: 0; border-radius: 7px; padding: 8px; font-size: 13px; }
+  .tu .tu-tabs button[aria-pressed=true] { background: var(--background); box-shadow: var(--shadow-sm); }
+  .tu .tu-controls:has(input) { flex-direction: column; align-items: stretch; }
+  .tu .tu-controls select:not(:first-child) { max-width: 100%; }
+  .tu .tu-cut { white-space: normal; }
+  .tu .tu-scroll table, .tu .tu-scroll tbody { display: block; }
+  .tu .tu-scroll thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tu .tu-scroll tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0,1fr));
+    gap: 4px 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .tu .tu-scroll td { white-space: normal; border: 0; padding: 0; }
+  .tu .tu-scroll td:first-child { font-weight: 550; grid-column: 1 / -1; font-size: 13px; }
+  .tu .tu-scroll td:first-child button { text-align: left; }
+  .tu .tu-scroll td[data-label] { display: flex; justify-content: space-between; gap: 4px; flex-wrap: wrap; }
+  .tu .tu-scroll td[data-label]::before { content: attr(data-label); color: var(--muted-foreground); }
+}

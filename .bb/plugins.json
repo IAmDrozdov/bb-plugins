@@ -1,0 +1,47 @@
+{
+  "$schema": "https://getbb.app/schemas/plugins.schema.json",
+  "schemaVersion": 1,
+  "name": "bb-plugins",
+  "plugins": [
+    {
+      "name": "background-tasks",
+      "source": "./plugins/background-tasks"
+    },
+    {
+      "name": "inline-vis-wide",
+      "source": "./plugins/inline-vis-wide"
+    },
+    {
+      "name": "mcp-sign-in",
+      "source": "./plugins/mcp-sign-in"
+    },
+    {
+      "name": "new-subthread",
+      "source": "./plugins/new-subthread"
+    },
+    {
+      "name": "project-notes",
+      "source": "./plugins/project-notes"
+    },
+    {
+      "name": "reply-forms",
+      "source": "./plugins/reply-forms"
+    },
+    {
+      "name": "security-watch",
+      "source": "./plugins/security-watch"
+    },
+    {
+      "name": "start-presets",
+      "source": "./plugins/start-presets"
+    },
+    {
+      "name": "thread-usage",
+      "source": "./plugins/thread-usage"
+    },
+    {
+      "name": "today",
+      "source": "./plugins/today"
+    }
+  ]
+}

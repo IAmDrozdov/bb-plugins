@@ -1,0 +1,126 @@
+.bb-report-preview[data-wide-block] {
+  width: 100% !important;
+  margin-inline: 0 !important;
+}
+
+/* The full-window view (lib/focus-view.ts). */
+[data-report-frame]:popover-open {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: max(var(--bb-window-title-bar-height, 0px), env(safe-area-inset-top), 8px) 12px max(12px, env(safe-area-inset-bottom));
+  background: var(--background);
+  color: var(--foreground);
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+[data-report-frame]:popover-open > iframe {
+  flex: 1;
+  min-height: 0;
+}
+
+/* The browser interpolates position and size between the two layouts. Keep
+   each snapshot at its natural aspect ratio so the text doesn't stretch. */
+::view-transition-group(bb-chat-document) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(.24, .72, .19, 1);
+}
+
+:root:active-view-transition-type(bb-doc-close)::view-transition-group(bb-chat-document) {
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(.32, .04, .18, 1);
+}
+
+::view-transition-image-pair(bb-chat-document) {
+  background: var(--background);
+}
+
+::view-transition-old(bb-chat-document),
+::view-transition-new(bb-chat-document) {
+  width: 100%;
+  height: auto;
+  mix-blend-mode: normal;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+
+::view-transition-old(bb-chat-document) { animation-name: bb-doc-out; }
+::view-transition-new(bb-chat-document) { animation-name: bb-doc-in; }
+
+/* Keep the handoff short while line breaks and toolbar positions change. */
+@keyframes bb-doc-out {
+  0%, 10% { opacity: 1; filter: none; }
+  20% { opacity: 1; filter: blur(2px); }
+  30%, 100% { opacity: 0; filter: blur(3px); }
+}
+
+@keyframes bb-doc-in {
+  0%, 12% { opacity: 0; filter: blur(3px); }
+  29% { opacity: 1; filter: blur(1px); }
+  36%, 100% { opacity: 1; filter: none; }
+}
+
+/* The inline layout comes into focus later on the return trip. */
+:root:active-view-transition-type(bb-doc-close)::view-transition-old(bb-chat-document),
+:root:active-view-transition-type(bb-doc-close)::view-transition-new(bb-chat-document) {
+  animation-delay: 65ms;
+  animation-duration: 255ms;
+}
+
+:root:active-view-transition-type(bb-doc-open, bb-doc-close)::view-transition {
+  background: black;
+}
+
+:root:active-view-transition-type(bb-doc-open)::view-transition-image-pair(root) {
+  animation: bb-doc-dim 320ms ease-out both;
+}
+
+:root:active-view-transition-type(bb-doc-close)::view-transition-image-pair(root) {
+  animation: bb-doc-dim 320ms ease-in reverse both;
+}
+
+@keyframes bb-doc-dim {
+  from { opacity: 1; }
+  to { opacity: .88; }
+}
+
+/* The optional Save and Narrate actions share the same toolbar. */
+[data-report-frame] { container: report / inline-size; min-width: 0; }
+[data-report-frame]:popover-open {
+  padding-left: max(12px, env(safe-area-inset-left));
+  padding-right: max(12px, env(safe-area-inset-right));
+}
+@container report (max-width: 590px) {
+  [data-report-frame] > div:has([data-report-toolbar]) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  [data-report-frame] [data-report-toolbar] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+  [data-report-frame] [data-report-toolbar] button {
+    justify-content: center;
+    min-height: 42px;
+    padding-inline: 5px;
+    font-size: 13px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+@media (pointer: coarse) {
+  [data-report-frame] [data-report-toolbar] button { min-height: 44px; }
+  [data-report-frame] [data-report-toolbar] { z-index: 1; }
+  [data-report-frame]:popover-open { padding-top: max(6px, env(safe-area-inset-top)); }
+}
