@@ -173,6 +173,7 @@ export class History {
         }
         if (item.type === "backgroundTask" && (item.workflow || item.workflowName)) {
           const prev = this.nativeRuns.get(key);
+          const snapshotSeq = item.workflow ? e.seq : prev?.snapshotSeq;
           this.nativeRuns.set(key, {
             id: item.id,
             name: item.workflowName || prev?.name || "Provider workflow",
@@ -181,13 +182,14 @@ export class History {
             end: at,
             status: item.taskStatus,
             workers: [],
+            ...(snapshotSeq && { snapshotSeq }),
             phases: item.workflow?.phases.map((p) => p.title) ?? prev?.phases ?? [],
             steps:
               item.workflow?.agents.map((a) => ({
                 index: a.index,
                 model: a.model,
                 label: a.label,
-                phase: a.phaseTitle ?? null,
+                phase: a.phaseTitle ?? item.workflow?.phases.find((p) => p.index === a.phaseIndex)?.title ?? null,
                 cached: a.cached,
                 childThreadId: null,
                 status: a.state,

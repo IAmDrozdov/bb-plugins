@@ -66,6 +66,7 @@ export const runView = z.object({
   unphasedCalls: z.array(step),
 });
 export const workflow = span.extend({
+  snapshotSeq: z.number().optional(),
   id: z.string(),
   name: z.string(),
   owner: z.string(),
@@ -83,3 +84,40 @@ export const report = z.object({
   at: z.number(),
 });
 export type Report = z.infer<typeof report>;
+
+// A live card only exposes the names of the workflow, phase and agent.
+// A report links directly to the snapshot it displayed.
+export const agentRequest = z
+  .object({
+    threadId: z.string().min(1).max(160),
+    label: z.string().max(4096),
+    target: z.discriminatedUnion("kind", [
+      z.object({
+        kind: z.literal("snapshot"),
+        seq: z.number().int().positive(),
+        itemId: z.string(),
+        index: z.number().int().positive(),
+      }),
+      z.object({
+        kind: z.literal("card"),
+        name: z.string(),
+        phase: z.string().nullable(),
+        occurrence: z.number().int().nonnegative(),
+      }),
+    ]),
+  })
+  .strict();
+export type AgentRequest = z.infer<typeof agentRequest>;
+
+export const agentDetails = z.object({
+  input: z.string().optional(),
+  output: z.string().optional(),
+  inputPreview: z.boolean().optional(),
+  outputPreview: z.boolean().optional(),
+  status: z.string(),
+  error: z.string().optional(),
+  tokens: tokens.optional(),
+  reported: z.number().optional(),
+  cached: z.boolean(),
+});
+export type AgentDetails = z.infer<typeof agentDetails>;

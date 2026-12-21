@@ -84,3 +84,81 @@ test("opens usage for the selected row, switches scope, drills into calls and re
   fireEvent.keyDown(document, { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
+
+test("the overview drills into one thread and keeps the original timeline controls", async () => {
+  const { render } = await import("@testing-library/react");
+  const { Dashboard } = await import("./dashboard");
+  const focus = vi.fn();
+  render(<Dashboard data={data} open={vi.fn()} set={focus} selected="" />);
+  const child = screen.getByRole("button", { name: /Child thread/ });
+  expect(child.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(child);
+  expect(child.getAttribute("aria-expanded")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "Focus timeline" }));
+  expect(focus).toHaveBeenCalledWith("child");
+  expect(screen.getByRole("button", { name: "Timeline" }).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getAllByRole("button", { name: /Turn 1/ })).toHaveLength(2);
+});
+
+test("native workflow rows keep the phase, ignore bb buttons and distinguish duplicate labels", async () => {
+  const { linkRows } = await import("./workflow-card");
+  const pane = document.createElement("section");
+  const row = '<div><span data-icon-root></span><span title="Check">Check</span></div>';
+  pane.innerHTML = `<section aria-label="Workflow">
+    <button aria-expanded="true" aria-label="Workflow: Build"></button>
+    <div data-detail-scroll><div data-detail-scroll-area="base">
+      <button aria-expanded="true"><span>Test</span><span>1/2</span></button>
+      <div>${row}${row}<button><span data-icon-root></span><span title="Other">Other</span></button></div>
+    </div></div></section><div>${row}</div>`;
+  const linked = [...linkRows(pane, "parent")];
+  expect(linked).toHaveLength(2);
+  expect(linked[1][1].target).toEqual({ kind: "card", name: "Build", phase: "Test", occurrence: 1 });
+  expect(linked[0][0].tabIndex).toBe(0);
+  expect(linkRows(pane, "parent").size).toBe(2);
+  pane.querySelector("button")?.setAttribute("aria-expanded", "false");
+  expect(linkRows(pane, "parent").size).toBe(0);
+});
+
+test("the workflow inspector loads on demand and shows plain text in both directions", async () => {
+  const app = await loadPluginApp(() => import("./app"));
+  const workflow = {
+    ...data.workflows[0],
+    snapshotSeq: 5,
+    steps: [
+      {
+        label: "Compare",
+        index: 1,
+        phase: "Review",
+        status: "done",
+        model: "example",
+        providerRetryAttempts: 0,
+        cached: false,
+        childThreadId: null,
+        createdAt: 100,
+        startedAt: 100,
+        finishedAt: 300,
+      },
+    ],
+  };
+  const agent = vi.fn(async () => ({
+    status: "done",
+    cached: false,
+    input: "Review the changes",
+    output: "<b>Passed</b>",
+  }));
+  renderSlot(
+    app.tabs[0] as never,
+    { threadId: "root" } as never,
+    {
+      rpc: { usage: async () => ({ ...data, workflows: [workflow] }), agent },
+    } as never,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Workflows" }));
+  expect(agent).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: /Compare/ }));
+  expect(await screen.findByText("Review the changes")).toBeTruthy();
+  expect(agent).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "Output" }));
+  expect(screen.getByText("<b>Passed</b>").tagName).toBe("PRE");
+  expect(agent).toHaveBeenCalledTimes(1);
+});

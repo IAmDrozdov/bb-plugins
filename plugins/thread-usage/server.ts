@@ -2,7 +2,8 @@ import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { eventTypes, History, sessionCalls, type Sdk } from "./history";
 import { hostContract, sessionId } from "./host-contract";
-import { report, runView, type Call, type Thread, type Workflow } from "./schema";
+import { readAgent } from "./agent-read";
+import { agentDetails, agentRequest, report, runView, type Call, type Thread, type Workflow } from "./schema";
 
 type Info = Awaited<ReturnType<Sdk["threads"]["list"]>>[number];
 type ReadSession = (
@@ -18,6 +19,11 @@ export const rpcContract = defineRpcContract({
     input: z.object({ threadId: z.string().trim().min(1).max(160) }).strict(),
     output: report,
   },
+});
+
+// Message text is fetched only by the detail view. Keep it out of the usage report and CLI discovery.
+export const detailContract = defineRpcContract({
+  agent: { input: agentRequest, output: agentDetails.nullable() },
 });
 
 async function batch<T>(items: T[], fn: (item: T) => Promise<void>) {
@@ -324,6 +330,11 @@ export async function collect(sdk: Sdk, root: string, read: ReadSession, signal:
 
 export default function plugin(bb: BbPluginApi) {
   const host = bb.hosts.experimental_client({ contract: hostContract });
+  bb.rpc.register(detailContract, {
+    agent(input, { experimental_signal: signal }) {
+      return readAgent(bb.sdk, input, signal, (query, hostId) => host.call("workflowAgent", query, { hostId, signal }));
+    },
+  });
   bb.rpc.register(
     rpcContract,
     {

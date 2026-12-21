@@ -9,7 +9,8 @@ import { Dialog, DialogClose, DialogContent, DialogTitle, DialogDescription } fr
 import { Button } from "./components/ui/button";
 import type { rpcContract } from "./server";
 import type { Report } from "./schema";
-import { Dashboard } from "./dashboard";
+import { Dashboard, Scope } from "./dashboard";
+import { WorkflowLinks } from "./workflow-card";
 import "./app.css";
 
 const subscribers = new Set<() => void>();
@@ -28,6 +29,7 @@ function subscribe(update: () => void) {
 function Usage({ threadId, modal = false }: { threadId: string; modal?: boolean }) {
   const rpc = useRpc<typeof rpcContract>();
   const nav = useBbNavigate();
+  const [selected, set] = useState("");
   const [data, setData] = useState<Report>();
   const [revision, refresh] = useState(0);
   const [error, setError] = useState(false);
@@ -71,12 +73,13 @@ function Usage({ threadId, modal = false }: { threadId: string; modal?: boolean 
               : "Reading thread history…"}
           </span>
         </div>
+        {data && <Scope data={data} selected={selected} set={set} />}
         <Button variant="outline" size="sm" disabled={busy} onClick={() => refresh((n) => n + 1)}>
           {busy ? "Loading…" : error ? "Retry" : "Refresh"}
         </Button>
       </div>
       {error && <p role="alert">Couldn’t load the full report. Check the thread and retry.</p>}
-      {data && <Dashboard data={data} open={open} />}
+      {data && <Dashboard data={data} open={open} selected={selected} set={set} />}
     </section>
   );
 }
@@ -95,7 +98,9 @@ function Overlay() {
       >
         <div className="flex items-center justify-between gap-2">
           <DialogTitle>Thread usage</DialogTitle>
-          <DialogClose type="button" className="min-h-11 px-2 text-sm text-muted-foreground md:hidden">Close</DialogClose>
+          <DialogClose type="button" className="min-h-11 px-2 text-sm text-muted-foreground md:hidden">
+            Close
+          </DialogClose>
         </div>
         <DialogDescription className="sr-only">
           Timing, model calls and tokens for this thread and its children
@@ -115,6 +120,7 @@ export default definePluginApp((app) => {
     order: 40,
     item: ({ thread }) => ({ label: "Thread usage", icon: "Activity", run: () => show(thread.id) }),
   });
+  app.slots.experimental_threadHeaderRow({ id: "workflow-details", component: WorkflowLinks });
   app.slots.experimental_appOverlay({ id: "report", component: Overlay });
   app.slots.experimental_tab({
     context: { kind: "thread" },

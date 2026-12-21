@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { hostContract } from "./host-contract";
 import { parseSession } from "./sessions";
+import { readJournal } from "./agent-journal";
 import { cachedSession } from "./session-cache";
 
 async function locate(provider: string, id: string, since: number) {
@@ -43,6 +44,10 @@ async function locate(provider: string, id: string, since: number) {
 export default experimental_defineHostEntry({
   contract: hostContract,
   handlers: {
+    async workflowAgent(query, { signal }) {
+      const file = await locate("claude-code", query.id, 0);
+      return file ? readJournal(file, query, signal) : {};
+    },
     async session({ provider, id, since, completed }, { signal }) {
       const file = await locate(provider, id, since);
       if (!file) return { calls: [], partial: false };
