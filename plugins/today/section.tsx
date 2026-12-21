@@ -181,6 +181,9 @@ function headerClass(open: boolean, stuck: boolean) {
 
 /** Set inside a tab of TabbedSection: a Section there drops its own frame and title. */
 const InTab = createContext(false);
+/** False while a tab of TabbedSection is hidden or its card folded: live content stops polling. */
+const TabShown = createContext(true);
+export const useTabShown = () => useContext(TabShown);
 
 function FoldButton({ title, collapsed, onClick }: { title: string; collapsed: boolean; onClick: () => void }) {
   return (
@@ -340,7 +343,7 @@ export function TabbedSection({
               hidden={tab.title !== active}
               className={cn("today-body flex-col px-6 pb-6 [&:not([hidden])]:flex", panelClassName)}
             >
-              {tab.content}
+              <TabShown.Provider value={!collapsed && tab.title === active}>{tab.content}</TabShown.Provider>
             </div>
           ))}
         </InTab.Provider>

@@ -1,4 +1,4 @@
-// Dashboard backend: the day's todos, report drafts, the user's open pull requests, token usage and the disk.
+// Dashboard backend: the day's todos, report drafts, the user's open pull requests, token usage, processes and the disk.
 import { defineRpcContract, experimental_PluginRpcRefusal, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { experimental_execHostFile } from "@get-bb/plugin-sdk/process";
 import { z } from "zod";
@@ -12,6 +12,7 @@ import { createTodos, todoSchema } from "./todos";
 import { createDisk, diskViewSchema, type DiskDeps } from "./disk";
 import { layoutSchema } from "./disk-model";
 import { folderSchema, hostContract } from "./host-contract";
+import { createSystem, systemViewInputSchema, systemViewSchema } from "./system";
 import { createUsage, heatViewSchema, usageViewSchema, type SecondAccount, type ThreadInfo } from "./usage";
 import { providerSchema, SECOND, type Provider } from "./usage-parse";
 
@@ -21,6 +22,7 @@ export type { ReportRun } from "./reports";
 export type { Todo } from "./todos";
 export type { HeatView, UsageEntity, UsageView } from "./usage";
 export type { DiskView } from "./disk";
+export type { SystemNode, SystemView } from "./system";
 export type { Provider } from "./usage-parse";
 
 const pullRequestsSchema = z.object({
@@ -76,6 +78,7 @@ export const rpcContract = defineRpcContract({
     input: z.object({ ids: z.array(z.string().min(1).max(5000)).min(1).max(500), scannedAt: z.number() }),
     output: z.object({ started: z.boolean() }),
   },
+  system_view: { input: systemViewInputSchema, output: systemViewSchema },
 });
 
 /** Realtime channels the page refetches on. */
@@ -289,6 +292,22 @@ function diskSources(
   };
 }
 
+/** Resolves after `ms`, or as soon as `signal` aborts. */
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((done) => {
+    const stop = () => {
+      clearTimeout(timer);
+      done();
+    };
+    // The listener goes with the timer: the service's signal lives as long as the plugin.
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", stop);
+      done();
+    }, ms);
+    signal.addEventListener("abort", stop, { once: true });
+  });
+}
+
 const runGh: Exec = (command, args) =>
   experimental_execHostFile(command, args, { encoding: "utf8", timeout: 20_000, maxBuffer: 4 * 1024 * 1024 });
 
@@ -360,6 +379,12 @@ export function createPlugin(exec: Exec) {
         label: "Папка второго аккаунта Claude Code",
         description: "Его CLAUDE_CONFIG_DIR, полный путь или от «~/». Его токены и лимит — на своей вкладке «Токенов и лимитов». Пусто — вкладки нет.",
         default: "",
+      },
+      systemHistory: {
+        type: "boolean",
+        label: "Копить историю нагрузки в фоне",
+        description: "Раз в 5 секунд читать список процессов, даже когда «Система» закрыта: открыв её, сразу видно последние 10 минут. История только в памяти. Выключено — она начинается, когда открываете карточку.",
+        default: false,
       },
       secondClaudeTitle: { type: "string", label: "Название вкладки второго аккаунта", default: "Claude Code 2" },
       secondClaudeProvider: {
@@ -444,6 +469,20 @@ export function createPlugin(exec: Exec) {
       changed: () => bb.realtime.publish(DISK_CHANGED, null),
       warn: (message) => bb.log.warn(message),
     });
+
+    let systemClient: ReturnType<typeof bb.hosts.experimental_client<typeof hostContract>> | null = null;
+    const system = createSystem({
+      sample: async (input) => {
+        const { primaryHostId } = await bb.sdk.system.config();
+        if (primaryHostId === null) throw new Error("У сервера bb нет своей машины, процессы смотреть негде.");
+        systemClient ??= bb.hosts.experimental_client({ contract: hostContract });
+        return systemClient.call("system_sample", input, { hostId: primaryHostId, timeoutMs: 15_000 });
+      },
+      background: async () => (await settings.get()).systemHistory,
+      now: () => Date.now(),
+      warn: (message) => bb.log.warn(message),
+    });
+    bb.background.service("system-sampler", { start: (signal) => system.run(signal, sleep) });
 
     const hiddenRepos = createHiddenRepos(bb.storage.kv, () => bb.realtime.publish(PRS_CHANGED, null));
 
@@ -576,6 +615,7 @@ export function createPlugin(exec: Exec) {
       usage_view: ({ provider, to }) => usage.view(provider, to),
       usage_heat: ({ provider }) => usage.heat(provider),
       usage_refresh: async () => ({ started: usage.refresh() }),
+      system_view: (input) => system.view(input),
       disk_view: () => disk.view(),
       disk_refresh: async () => ({ started: disk.refresh() }),
       disk_clean: async ({ ids, scannedAt }) => {

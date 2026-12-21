@@ -130,3 +130,37 @@
 .today-pr .today-pr-details { min-height: 0; }
 .today-pr-details a, .today-pr-details button { min-height: 36px; }
 @media (pointer:coarse) { .today-pr-details a { min-height: 42px; } }
+
+/* «Система»: one grid for the header and every row, so the columns line up at any depth. */
+.today-sys-with-spark { grid-template-columns: minmax(0, 15rem) minmax(0, 1fr) 4.5rem 5rem; }
+.today-sys-plain { grid-template-columns: minmax(0, 1fr) 4.5rem 5rem; }
+.today-sys-row { min-height: 50px; }
+/* A child's name lines up under its parent's name; the hook starts under the parent's monogram. */
+.today-sys-child > .today-sys-name { padding-left: calc(var(--depth) * 24px + 2px); }
+.today-sys-child > .today-sys-name::before {
+  content: ""; width: 14px; height: 12px; margin: -14px 0 0 -12px; flex: none;
+  border: solid color-mix(in srgb, currentColor 18%, transparent); border-width: 0 0 1.5px 1.5px; border-bottom-left-radius: 5px;
+}
+.today-sys-more { margin: 4px 0 8px calc(var(--depth) * 24px + 14px); }
+.today-sys-hit::before {
+  content: ""; position: absolute; inset: 2px -8px; z-index: -1; border-radius: 10px;
+  background: color-mix(in srgb, #3b82f6 9%, transparent);
+}
+.today-sys-list { isolation: isolate; }
+.today-sys-split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.today-subhead > div:has(> .today-sys-search) { flex-wrap: wrap; justify-content: flex-end; }
+@container today (max-width: 900px) {
+  .today-sys-split { grid-template-columns: minmax(0, 1fr); }
+}
+@container today (max-width: 760px) {
+  .today-sys-with-spark { grid-template-columns: minmax(0, 1fr) 4rem 4.75rem; }
+  .today-sys-with-spark > .today-sys-spark, .today-sys-with-spark > .today-sys-ruler { grid-column: 1 / -1; grid-row: 2; }
+  .today-sys-row.today-sys-with-spark > .today-sys-spark { height: 28px; margin-bottom: 8px; }
+  .today-sys-row { min-height: 46px; }
+  .today-subhead > div:has(> .today-sys-search) { flex: 1 1 100%; gap: 4px; }
+  .today-sys-search { flex: 1 1 8rem; width: auto; }
+  .today-sys-map { height: 240px; }
+}
+@media (pointer: coarse) {
+  .today-sys-search input { height: 42px; font-size: 16px; }
+}

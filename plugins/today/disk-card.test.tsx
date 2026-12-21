@@ -47,6 +47,8 @@ function view(overrides: Partial<DiskView> = {}): DiskView {
 
 async function render(initial: { view?: DiskView; viewFails?: boolean; clean?: (ids: string[]) => Promise<{ started: true }> } = {}) {
   const state = { view: initial.view ?? view() };
+  // The disk is a tab of «Система»; it opens on that tab, and the live process tabs stay unread.
+  localStorage.setItem("today.tab.system", "Диск");
   const app = await loadPluginApp(() => import("./app"));
   const slot = renderSlot(
     app.navPanels[0]!,
@@ -65,7 +67,7 @@ async function render(initial: { view?: DiskView; viewFails?: boolean; clean?: (
       },
     } as never,
   );
-  const card = await slot.findByRole("region", { name: "Диск" });
+  const card = await slot.findByRole("tabpanel", { name: "Диск" });
   const calls = (method: string) => slot.inspection.rpcCalls.filter((call) => call.method === method);
   const box = (title: string) => within(card).queryByRole("checkbox", { name: `Удалить «${title}»` });
   const checked = (title: string) => box(title)?.getAttribute("aria-checked");

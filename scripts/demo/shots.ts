@@ -202,7 +202,7 @@ const shots: Record<string, () => Promise<void>> = {
       if (await button.count()) await button.click();
     };
     await fold("Токены и лимиты");
-    await fold("Диск");
+    await fold("Система");
     await settle();
     await page.getByText("Выкатить корзину гостя").hover();
     await page.mouse.wheel(0, -3000);

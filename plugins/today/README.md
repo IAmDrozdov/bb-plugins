@@ -1,6 +1,6 @@
 # Today
 
-A page in bb's navigation, titled «Dashboard», with six blocks for the working day. «Задачи на день», «Стендап» and a second report, when one is set up, are tabs of one card. That card, «Мои PR», «Токены и лимиты» and «Диск» each fold by the chevron in their header. The fold, the chosen tabs, the provider and the measure of the token chart are kept in the page's localStorage. The plugin id stays `today`.
+A page in bb's navigation, titled «Dashboard», with six blocks for the working day. «Задачи на день», «Стендап» and a second report, when one is set up, are tabs of one card. That card, «Мои PR», «Токены и лимиты» and «Система» each fold by the chevron in their header. The fold, the chosen tabs, the provider and the measure of the token chart are kept in the page's localStorage. The plugin id stays `today`.
 
 | Block | What it shows | Where it comes from |
 |---|---|---|
@@ -9,7 +9,8 @@ A page in bb's navigation, titled «Dashboard», with six blocks for the working
 | Second report | A tab named by `secondReportTitle`; it runs `secondReportCommand` and has the same controls and daily reset as «Стендап». Without both settings there is no tab. | A separate thread in the same project, stored under `secondReport`. |
 | Мои PR | Open pull requests of the account `gh` is signed in as: draft, conflicts, CI and review state, last update. | `gh api graphql` on this machine, re-read at most every two minutes or on «Обновить». |
 | Токены и лимиты | Tokens and the share of the weekly limit spent per day over 14 days, each day split by session; a click on a day opens its sessions as bars. «Календарь» shows a year of days as squares, see "The calendar". A tab per provider: Claude Code, Codex and, when `secondClaudeDir` is set, a second Claude Code account. | Claude Code and Codex logs on the primary host, read only on the block's «Обновить». See "How token usage is counted". |
-| Диск | Who takes the disk: worktrees, Docker, package caches and the agents' session data, each split into «безопасно», «спросить», «не трогаем» and «защищено», with the reason for every item. «Почистить…» lists what may go before anything is deleted. | A read-only scan on the primary host, run only on «Обновить». See "What the disk cleanup may delete". |
+| Система | Three tabs. «Нагрузка»: processes by CPU and RAM with a CPU line over the last 10 minutes each; «Пик CPU» and a drag along the lines show any moment of that window. «Память»: what memory holds (apps, system, compressed, file cache, free, pressure) and a map of processes by RAM; a tile with children opens into them. «Диск»: who takes the disk, below. Processes are grouped by launch tree, see "How «Система» samples". | `ps`, `vm_stat`, `sysctl` and `top` on the primary host, read every 5 s while a tab is open. |
+| Диск (tab of «Система») | Who takes the disk: worktrees, Docker, package caches and the agents' session data, each split into «безопасно», «спросить», «не трогаем» and «защищено», with the reason for every item. «Почистить…» lists what may go before anything is deleted. | A read-only scan on the primary host, run only on «Обновить». See "What the disk cleanup may delete". |
 
 The navigation icon carries a badge with the number of open todos. Select «Новая задача» to type in place.
 The row menu offers «Удалить». The row keeps «Отменить» for six seconds before sending the removal.
@@ -43,6 +44,7 @@ Settings → Installed plugins → Today, or `bb plugin config today set <key> <
 | `diskArchive` | none | Folder for copies of Claude Code transcripts, made before each scan. Empty: no copies. |
 | `secondClaudeDir` | none | `CLAUDE_CONFIG_DIR` of a second Claude Code account, absolute or from `~/`. Its usage gets its own tab, see "A second Claude Code account", and `diskArchive` keeps its transcripts too. Empty: no tab. |
 | `secondClaudeTitle` | `Claude Code 2` | Title of that tab. |
+| `systemHistory` | off | Keep sampling processes while «Система» is closed, so «Нагрузка» opens with the last 10 minutes. Off: sampling runs only while the card is watched and stops 20 s after. |
 | `secondClaudeProvider` | none | Id of the bb provider that runs under that account (`bb provider list`): its threads and its weekly limit go to the tab. Empty: neither. |
 
 ## How todos are stored
@@ -58,6 +60,7 @@ plugin's own SQLite database (`bb.storage.database()`, the file `~/.bb/plugins/t
 | Token scan state | kv (`usage.scannedSince`, `usage.scanVersion`, `usage.threadsMappedAt`, `usage.refreshedAt`, `usage.secondDir`, `usage.secondProvider`) | kept | deleted |
 | Disk size history, one row per area per scan; the cleanup log, one row per item with its outcome and reason | `data.db`, tables `disk_scans`, `disk_cleanup_log` | kept | kept |
 | The last disk scan, the last cleanup, the last archive run | kv (`disk.scan`, `disk.lastClean`, `disk.archive`) | kept | deleted |
+| The last 10 minutes of process samples | The server's memory only | lost | lost |
 | Settings | bb's plugin settings | kept | deleted |
 
 The hidden repositories are a preference and each report is rebuilt by one click, so kv is enough
@@ -187,6 +190,24 @@ for it. A repository that is not listed gets an explanation instead of a thread.
 ]
 ```
 
+## How «Система» samples
+
+The host reads `ps -A -o pid,ppid,time,%cpu,rss,comm` every 5 s (about 30 ms) and, on macOS, `vm_stat` and
+`sysctl` for the memory bar and pressure; Linux reads `/proc/meminfo`. CPU is the change of a process's CPU
+time between two samples, so 100 % is one core busy. RAM is the footprint `top -l 1 -stats pid,mem` reports,
+the number Activity Monitor shows; `top` costs about half a second of CPU, so it runs every 15 s while a tab
+is watched and every 60 s otherwise, and `rss` fills in between. The server keeps 120 samples (10 minutes) in
+memory, about 6 MB; a reload starts the window again.
+
+Processes are grouped by who started whom:
+
+- A process is named by its outermost `.app`, else by the script an interpreter runs (`node`, `python`, `bun`, …,
+  shown as «node · …»), else by its executable. `npx <pkg>` and `npm exec <pkg>` are named by the package.
+- Shells and launchers (`sh`, `bash`, `zsh`, `env`, `nohup`, `caffeinate`, `timeout`, `uv`, `sudo`, …) and a
+  child with its parent's name fold into the parent.
+- Top rows with one name merge into one row; so do childless siblings with one name. A row for one process
+  shows its PID, since sibling sessions of one program share a name.
+
 ## What the disk cleanup may delete
 
 Session content and telemetry are never offered for deletion. When `diskArchive` names a folder, the plugin
@@ -290,5 +311,6 @@ bb plugin dev        # rebuild and reload on save
 echo '{"refresh":true}' > /tmp/in.json && bb plugin rpc call today prs_list --input-file /tmp/in.json --json
 bb plugin rpc call today usage_refresh --json
 bb plugin rpc call today disk_view --json     # the last scan; disk_refresh starts a new one
+echo '{"at":null,"open":[],"series":true}' > /tmp/in.json && bb plugin rpc call today system_view --input-file /tmp/in.json --json
 echo '{"provider":"claude-code","to":"<YYYY-MM-DD>"}' > /tmp/in.json && bb plugin rpc call today usage_view --input-file /tmp/in.json --json
 ```

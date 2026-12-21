@@ -1,12 +1,13 @@
 // Host entry: reads Claude Code and Codex session logs on this machine (only counters and titles leave it),
-// and runs the «Диск» scan, cleanup and transcript archive (disk-host.ts).
+// runs the «Диск» scan, cleanup and transcript archive (disk-host.ts) and samples processes (system-host.ts).
 import { experimental_defineHostEntry } from "@get-bb/plugin-sdk/host";
 import { execFile } from "node:child_process";
 import { open, readdir, readFile, realpath, stat } from "node:fs/promises";
-import { homedir } from "node:os";
+import { cpus, homedir, totalmem } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { createDiskHost } from "./disk-host";
+import { createSystemHost } from "./system-host";
 import { hostContract, type LogFile } from "./host-contract";
 import { addUsage, emptyHour, parseLines, relevantLines, SECOND, type Carry, type HourUsage, type LimitReading, type Provider } from "./usage-parse";
 
@@ -199,26 +200,36 @@ const TOOL_PATH = [process.env.PATH, "/opt/homebrew/bin", "/usr/local/bin", join
   .join(":");
 // A repository's own config may name a command as its file monitor, and `git status` would run it.
 const NO_FSMONITOR = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.fsmonitor", GIT_CONFIG_VALUE_0: "false" };
+type Run = Parameters<typeof createDiskHost>[0]["run"];
+const run: Run = (argv, options) =>
+  new Promise((done) => {
+    const [bin, ...args] = argv;
+    execFile(
+      bin as string,
+      args,
+      { cwd: options?.cwd, timeout: options?.timeoutMs ?? 60_000, maxBuffer: 256 * 1024 * 1024, env: { ...process.env, PATH: TOOL_PATH, GIT_TERMINAL_PROMPT: "0", ...NO_FSMONITOR, UV_LOCK_TIMEOUT: "30" } },
+      (error, stdout, stderr) => {
+        // Killed by the timeout or cut at maxBuffer: the output is partial, which callers must not trust.
+        const cut = error !== null && (error.killed || error.signal != null || error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER");
+        const code = error === null ? 0 : cut ? -1 : typeof error.code === "number" ? error.code : 1;
+        done({ code, stdout: String(stdout), stderr: String(stderr || (error && code !== 0 ? error.message : "")) });
+      },
+    );
+  });
 const disk = createDiskHost({
   home: homedir(),
   caseInsensitive: process.platform === "darwin" || process.platform === "win32",
   sealed: [process.env.CLAUDE_CONFIG_DIR, process.env.CODEX_HOME].filter((path): path is string => typeof path === "string" && path.startsWith("/")).map((path) => resolve(path)),
   now: () => Date.now(),
-  run: (argv, options) =>
-    new Promise((done) => {
-      const [bin, ...args] = argv;
-      execFile(
-        bin as string,
-        args,
-        { cwd: options?.cwd, timeout: options?.timeoutMs ?? 60_000, maxBuffer: 256 * 1024 * 1024, env: { ...process.env, PATH: TOOL_PATH, GIT_TERMINAL_PROMPT: "0", ...NO_FSMONITOR, UV_LOCK_TIMEOUT: "30" } },
-        (error, stdout, stderr) => {
-          // Killed by the timeout or cut at maxBuffer: the output is partial, which callers must not trust.
-          const cut = error !== null && (error.killed || error.signal != null || error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER");
-          const code = error === null ? 0 : cut ? -1 : typeof error.code === "number" ? error.code : 1;
-          done({ code, stdout: String(stdout), stderr: String(stderr || (error && code !== 0 ? error.message : "")) });
-        },
-      );
-    }),
+  run,
+});
+const system = createSystemHost({
+  platform: process.platform,
+  run,
+  cpus,
+  totalmem,
+  readFile: (path) => readFile(path, "utf8"),
+  now: () => Date.now(),
 });
 
 export default experimental_defineHostEntry({
@@ -246,5 +257,6 @@ export default experimental_defineHostEntry({
     disk_scan: (input) => disk.scan(input),
     disk_clean: async ({ items, ...input }) => ({ results: await disk.clean(items, input) }),
     disk_archive: (input) => disk.archive(input),
+    system_sample: (input) => system.sample(input),
   },
 });

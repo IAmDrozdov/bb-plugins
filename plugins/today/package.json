@@ -11,7 +11,7 @@
   },
   "bb": {
     "name": "Dashboard",
-    "description": "A navigation page for the day: your todos, report drafts, your open pull requests, token usage against provider limits, and who takes the disk with a guarded cleanup.",
+    "description": "A navigation page for the day: your todos, report drafts, your open pull requests, token usage against provider limits, which processes take the CPU and memory, and who takes the disk with a guarded cleanup.",
     "branding": {
       "icon": "Calendar"
     },

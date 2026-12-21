@@ -1,13 +1,13 @@
-// Dashboard frontend: one navigation page with the day's todos, report drafts, the user's open PRs, token usage and the disk.
+// Dashboard frontend: one navigation page with the day's todos, report drafts, the user's open PRs, token usage and the system.
 import { useEffect, useState } from "react";
 import { definePluginApp, useRealtime, useRpc, type ExperimentalBadge } from "@get-bb/plugin-sdk/app";
 import "./mobile.css";
-import { DiskCard } from "./disk-card";
 import { useBecameVisible, useLoad } from "./live";
 import { PullRequestsCard } from "./prs-card";
 import { ScrollPage, TabbedSection, useStored } from "./section";
 import type { rpcContract } from "./server";
 import { ReportCard, secondReport, STANDUP } from "./report-card";
+import { SystemSection } from "./system-card";
 import { TodosCard } from "./todos-card";
 import { UsageCard } from "./usage-card";
 
@@ -46,7 +46,7 @@ function TodayPage() {
           />
           <PullRequestsCard />
           <UsageCard />
-          <DiskCard />
+          <SystemSection />
         </div>
       </div>
     </ScrollPage>

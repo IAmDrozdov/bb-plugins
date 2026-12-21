@@ -1,8 +1,9 @@
-// The calls the server makes to this plugin's host entry: session logs, and the «Диск» scan and cleanup.
+// The calls the server makes to this plugin's host entry: session logs, the «Диск» scan and cleanup, and process samples.
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { actionSchema, cleanResultSchema, layoutSchema, scanSchema } from "./disk-model";
 import { hourSchema, limitReadingSchema, providerSchema } from "./usage-parse";
+import { sampleSchema } from "./system-model";
 
 /** A folder typed in a setting: absolute or from `~/`, without `.` or `..` parts. */
 export const folderSchema = z.string().regex(/^~?(\/(?!\.{0,2}(\/|$))[^/\0\n]+){1,40}$/);
@@ -104,5 +105,10 @@ export const hostContract = defineRpcContract({
     /** `second`: the second Claude Code account's config folder, whose transcripts are archived too. */
     input: layoutSchema.pick({ archive: true }).extend({ second: folderSchema.nullable() }).strict(),
     output: z.object({ copied: z.number(), updated: z.number(), versions: z.number(), failed: z.array(z.string()) }),
+  },
+  /** One sample of the processes and memory; `footprint` also reads what each process takes, a costlier call. */
+  system_sample: {
+    input: z.object({ footprint: z.boolean() }).strict(),
+    output: sampleSchema,
   },
 });
