@@ -126,6 +126,26 @@ const shots: Record<string, () => Promise<void>> = {
     await shoot("background-tasks", "task");
     await page.setViewportSize({ width: 1280, height: 800 });
   },
+  "deep-progress": async () => {
+    await home();
+    await page.locator('a[aria-label="Open Импорт рецептов из PDF"]').click({ button: "right" });
+    await page.getByRole("menuitem", { name: /Deep Progress/ }).click();
+    await page.locator(".dp-toggle").filter({ hasText: "Разобрать таблицы" }).click();
+    await page.mouse.move(1270, 790);
+    await settle();
+    await shoot("deep-progress", "tree");
+    await page.getByRole("button", { name: "Готовность", exact:true }).click();
+    const child = await page.locator('select[aria-label="Тред для разбора"] option', { hasText: "Разобрать таблицы" }).getAttribute("value");
+    await page.getByLabel("Тред для разбора").selectOption(child!);
+    await page.getByText("После проверки были правки").waitFor();
+    await page.mouse.move(1270, 790);
+    await settle();
+    // The end of the tab: the request's last points, the agent's plan, the log facts and the forecast.
+    await page.locator(".dp-window").evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await settle(800);
+    await shoot("deep-progress", "readiness");
+    await page.keyboard.press("Escape");
+  },
   "thread-usage": async () => {
     await home();
     await page.locator(`a[aria-label="Open Ускорить поиск"]`).click({ button: "right" });

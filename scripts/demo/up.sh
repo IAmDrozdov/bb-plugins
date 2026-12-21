@@ -62,7 +62,11 @@ say "$project_acme_api" "Отчёт по заказам" "Собери отчё�
 say "$project_acme_api" "Обновить зависимости" "Обнови зависимости"
 say "$project_acme_api" "Ускорить поиск" "Ускорь поиск товаров: сначала замерь, потом чини" claude-code --model claude-opus-5-5
 parent=$(say "$project_recipes" "Импорт рецептов из PDF" "Добавь импорт рецептов из PDF")
-say "$project_recipes" "Разобрать таблицы" "Разбери таблицы ингредиентов" acp-demo --parent-thread "$parent"
+say "$project_recipes" "Разобрать таблицы" "Разбери таблицы ингредиентов:
+- Найти заголовки таблиц
+- Привести порции и единицы измерения к одному виду
+- Проверить импорт на трёх рецептах
+Дроби в количествах не округлять." acp-demo --parent-thread "$parent"
 # An automation whose runs are invented records (plugins/security-watch/scripts/fixtures.ts).
 sw=$BB_DEMO_DIR/sw
 automation=$(demo automation create --project "$project_acme_web" --name "Проверка безопасности" --cron "0 0,12 * * *" --timezone UTC --interpreter bash --json \

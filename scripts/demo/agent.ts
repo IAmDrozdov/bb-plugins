@@ -51,7 +51,25 @@ async function prompt(id: Message["id"], sessionId: string, text: string) {
   const say = (reply: string) =>
     send({ method: "session/update", params: { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: reply } } } });
   if (/зависимости/.test(text)) return send({ id, error: { code: -32000, message: "Demo: the build failed" } });
-  if (/тёмную тему|таблицы/.test(text)) {
+  if (/таблицы/.test(text)) {
+    send({ method: "session/update", params: { sessionId, update: {
+      sessionUpdate: "tool_call", toolCallId: "check_parser", kind: "execute", title: "npm test",
+      status: "completed", rawInput: { command: "npm test" }, rawOutput: { exitCode: 0 },
+      content: [{ type: "content", content: { type: "text", text: "8 tests passed" } }],
+    } } });
+    // An edit after the test run: Deep Progress marks the check as older than the code.
+    send({ method: "session/update", params: { sessionId, update: {
+      sessionUpdate: "tool_call", toolCallId: "edit_units", kind: "edit", title: "Edit units.ts", status: "completed",
+      content: [{ type: "diff", path: "src/import/units.ts", oldText: "export const units = [];\n", newText: "export const units = [\"г\", \"мл\", \"ст. л.\"];\n" }],
+    } } });
+    const steps = ["Найти заголовки таблиц в PDF", "Привести единицы измерения и порции к одному виду", "Добавить тесты на дробные количества", "Прогнать импорт на трёх рецептах"];
+    const entries = steps.map((content, i) => ({
+      content, priority: "medium", status: i < 2 ? "completed" : i === 2 ? "in_progress" : "pending",
+    }));
+    send({ method: "session/update", params: { sessionId, update: { sessionUpdate: "plan", entries } } });
+    say("Нашёл три таблицы и привёл единицы к одному виду. Теперь проверяю дробные количества.");
+    await wait(60 * 60_000);
+  } else if (/тёмную тему/.test(text)) {
     say("Запускаю тесты и смотрю, что упало.");
     await wait(60 * 60_000);
   } else if (/оплату/.test(text)) {
@@ -60,7 +78,7 @@ async function prompt(id: Message["id"], sessionId: string, text: string) {
     send({ id: "ask_1", method: "session/request_permission", params: { sessionId, toolCall, options: [
       { optionId: "yes", name: "Allow", kind: "allow_once" }, { optionId: "no", name: "Reject", kind: "reject_once" }] } });
     await wait(60 * 60_000);
-  } else say(/корзину/.test(text) ? QUESTIONS : /отчёт/.test(text) ? CHART : "Готово. Тесты проходят, изменения в ветке.");
+  } else say(/корзину/.test(text) ? QUESTIONS : /отчёт/.test(text) ? CHART : /импорт рецептов/.test(text) ? "Чтение PDF готово. Осталось проверить таблицы ингредиентов." : "Готово. Тесты проходят, изменения в ветке.");
   send({ id, result: { stopReason: "end_turn" } });
 }
 

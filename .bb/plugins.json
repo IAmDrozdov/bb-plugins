@@ -8,6 +8,10 @@
       "source": "./plugins/background-tasks"
     },
     {
+      "name": "deep-progress",
+      "source": "./plugins/deep-progress"
+    },
+    {
       "name": "inline-vis-wide",
       "source": "./plugins/inline-vis-wide"
     },
