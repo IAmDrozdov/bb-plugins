@@ -8,7 +8,7 @@ A page in bb's navigation, titled «Dashboard», with six blocks for the working
 | Стендап | Empty until «Собрать стендап» is clicked. The click runs the standup command in a hidden agent thread and the window fills with the thread's last reply. The next day it is empty again. | A thread spawned in the chosen project; the run is kept under the key `standup`. |
 | Second report | A tab named by `secondReportTitle`; it runs `secondReportCommand` and has the same controls and daily reset as «Стендап». Without both settings there is no tab. | A separate thread in the same project, stored under `secondReport`. |
 | Мои PR | Open pull requests of the account `gh` is signed in as: draft, conflicts, CI and review state, last update. | `gh api graphql` on this machine, re-read at most every two minutes or on «Обновить». |
-| Токены и лимиты | Tokens and the share of the weekly limit spent per day over 14 days, each day split by session; a click on a day opens its sessions as bars. «Календарь» shows a year of days as squares, see "The calendar". | Claude Code and Codex logs on the primary host, read only on the block's «Обновить». See "How token usage is counted". |
+| Токены и лимиты | Tokens and the share of the weekly limit spent per day over 14 days, each day split by session; a click on a day opens its sessions as bars. «Календарь» shows a year of days as squares, see "The calendar". A tab per provider: Claude Code, Codex and, when `secondClaudeDir` is set, a second Claude Code account. | Claude Code and Codex logs on the primary host, read only on the block's «Обновить». See "How token usage is counted". |
 | Диск | Who takes the disk: worktrees, Docker, package caches and the agents' session data, each split into «безопасно», «спросить», «не трогаем» and «защищено», with the reason for every item. «Почистить…» lists what may go before anything is deleted. | A read-only scan on the primary host, run only on «Обновить». See "What the disk cleanup may delete". |
 
 The navigation icon carries a badge with the number of open todos. Select «Новая задача» to type in place.
@@ -41,6 +41,9 @@ Settings → Installed plugins → Today, or `bb plugin config today set <key> <
 | `diskRunsFolder` | `agent_runs` | Name of the folder where an agent harness keeps its runs, see "Harness runs". |
 | `diskStandPrefixes` | `task` | Prefixes of the containers of a run's stand, comma separated, see "Harness runs". |
 | `diskArchive` | none | Folder for copies of Claude Code transcripts, made before each scan. Empty: no copies. |
+| `secondClaudeDir` | none | `CLAUDE_CONFIG_DIR` of a second Claude Code account, absolute or from `~/`. Its usage gets its own tab, see "A second Claude Code account", and `diskArchive` keeps its transcripts too. Empty: no tab. |
+| `secondClaudeTitle` | `Claude Code 2` | Title of that tab. |
+| `secondClaudeProvider` | none | Id of the bb provider that runs under that account (`bb provider list`): its threads and its weekly limit go to the tab. Empty: neither. |
 
 ## How todos are stored
 
@@ -52,7 +55,7 @@ plugin's own SQLite database (`bb.storage.database()`, the file `~/.bb/plugins/t
 | Todos | `data.db`, table `todos` | kept | kept |
 | Token usage by file and hour, its read/write split and messages, session names, limit readings | `data.db`, tables `usage_files`, `usage_hours`, `usage_detail`, `usage_sessions`, `usage_limits` | kept | kept |
 | Hidden repositories, the day's reports | kv (`prs.hiddenRepos`, `standup`, `secondReport`) | kept | deleted |
-| Token scan state | kv (`usage.scannedSince`, `usage.scanVersion`, `usage.threadsMappedAt`, `usage.refreshedAt`) | kept | deleted |
+| Token scan state | kv (`usage.scannedSince`, `usage.scanVersion`, `usage.threadsMappedAt`, `usage.refreshedAt`, `usage.secondDir`, `usage.secondProvider`) | kept | deleted |
 | Disk size history, one row per area per scan; the cleanup log, one row per item with its outcome and reason | `data.db`, tables `disk_scans`, `disk_cleanup_log` | kept | kept |
 | The last disk scan, the last cleanup, the last archive run | kv (`disk.scan`, `disk.lastClean`, `disk.archive`) | kept | deleted |
 | Settings | bb's plugin settings | kept | deleted |
@@ -93,7 +96,7 @@ ones read only the files that grew since.
 - **Sources.** A host entry (`host.ts`) on bb's primary host reads Claude Code's
   `~/.claude/projects/**/*.jsonl` (subagent and workflow-agent files under `<session>/subagents/`
   count toward their session) and Codex's `~/.codex/sessions` and `archived_sessions`. It reads only
-  `.jsonl` files under those three folders, symlinks resolved. A file it cannot read is skipped with
+  `.jsonl` files under those three folders, and a second account's (see "A second Claude Code account"), symlinks resolved. A file it cannot read is skipped with
   a warning in the plugin log and tried again at the next refresh.
   Session names come from Claude's desktop session files and Codex's `state_*.sqlite`.
 - **Tokens** are all tokens of a reply: input, cache reads, cache writes and output. Claude repeats
@@ -117,6 +120,25 @@ ones read only the files that grew since.
   refresh marks every listed file (`read_offset = -1`) and re-reads it from the start, replacing its
   rows file by file; a refresh cut short resumes with the files still marked, and the old counts
   stay visible until replaced. The stored limit readings are then re-weighed with the new counts.
+
+### A second Claude Code account
+
+Claude Code keeps an account's login, settings and logs in its config folder (`CLAUDE_CONFIG_DIR`), so a
+second account is a second folder. With `secondClaudeDir` set, the host also reads
+`<secondClaudeDir>/projects/**/*.jsonl` the same way, stored under the provider `claude-second`; a folder
+whose `projects` is the first account's is left out, so nothing counts twice. A folder set for the first
+time is listed in full at the next refresh, not only since the last one.
+
+- **Threads.** bb threads whose provider is `secondClaudeProvider` link to these logs by their session id,
+  as Claude Code threads do; a provider named for the first time maps its threads however old they are.
+  The first account's and Codex's own providers stay theirs whatever the setting says.
+- **The limit.** Each refresh asks the plugins that publish `provider-usage.v1` for a resource of
+  `secondClaudeProvider` and reads its weekly window, as for the first account.
+- **Links.** A session outside bb opens nowhere: Claude Code's deep links resume sessions of the first
+  account only.
+- **The archive.** `diskArchive` keeps its transcripts in `<diskArchive>/claude-second/projects`, see
+  "What the disk cleanup may delete".
+- Clearing the setting hides the tab; its rows stay in `data.db` and come back with the setting.
 
 ### The calendar
 
@@ -169,7 +191,8 @@ for it. A repository that is not listed gets an explanation instead of a thread.
 
 Session content and telemetry are never offered for deletion. When `diskArchive` names a folder, the plugin
 copies new and grown Claude Code transcripts (`$CLAUDE_CONFIG_DIR/projects` or `~/.claude/projects`) to
-`<diskArchive>/claude/projects` before each scan, as APFS clones. Transcripts hold whatever commands printed,
+`<diskArchive>/claude/projects` before each scan, as APFS clones, and a second account's
+(`<secondClaudeDir>/projects`) to `<diskArchive>/claude-second/projects`. Transcripts hold whatever commands printed,
 secrets included: keep that folder as safe as the originals. An archived copy is replaced only by a snapshot
 that holds every byte of it, compared in full. Anything else, such as a file that shrank or changed
 at the same size, goes beside it as `<name>.v<mtime>.jsonl`, and later growth continues that newest

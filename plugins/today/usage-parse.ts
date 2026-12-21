@@ -1,8 +1,11 @@
 // Token counters from Claude Code and Codex session logs, read incrementally and bucketed by hour.
 import { z } from "zod";
 
-export const providerSchema = z.enum(["claude-code", "codex"]);
+/** `claude-second`: a second Claude Code account, with its own config folder, logs and weekly limit. */
+export const providerSchema = z.enum(["claude-code", "codex", "claude-second"]);
 export type Provider = z.infer<typeof providerSchema>;
+export const SECOND = "claude-second" satisfies Provider;
+export const isClaude = (provider: Provider) => provider !== "codex";
 
 export const hourSchema = z.object({
   /** Epoch hour: Math.floor(ms / 3_600_000). */
@@ -152,7 +155,7 @@ export function parseLines(lines: Iterable<string>, provider: Provider, sessionI
     } catch {
       continue;
     }
-    if (provider === "claude-code") {
+    if (isClaude(provider)) {
       if (row.type === "ai-title" && typeof row.aiTitle === "string") aiTitle = row.aiTitle;
       if (row.type === "custom-title" && typeof row.customTitle === "string") customTitle = row.customTitle;
       if (row.type !== "assistant" && row.type !== "user" && row.type !== "attachment") continue;

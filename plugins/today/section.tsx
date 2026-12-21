@@ -355,11 +355,13 @@ export function Segmented({
   tabs,
   active,
   onChoose,
+  className,
 }: {
   title: string;
   tabs: string[];
   active: string;
   onChoose: (tab: string) => void;
+  className?: string;
 }) {
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const [thumb, setThumb] = useState<{ left: number; width: number } | null>(null);
@@ -376,7 +378,7 @@ export function Segmented({
     return () => observer.disconnect();
   }, [active]);
   return (
-    <div role="tablist" aria-label={title} className="relative inline-flex min-w-0 rounded-[9px] bg-muted p-0.5">
+    <div role="tablist" aria-label={title} className={cn("relative inline-flex min-w-0 rounded-[9px] bg-muted p-0.5", className)}>
       {thumb === null ? null : (
         <span
           aria-hidden

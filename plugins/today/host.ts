@@ -8,7 +8,7 @@ import { join, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { createDiskHost } from "./disk-host";
 import { hostContract, type LogFile } from "./host-contract";
-import { addUsage, emptyHour, parseLines, relevantLines, type Carry, type HourUsage, type LimitReading, type Provider } from "./usage-parse";
+import { addUsage, emptyHour, parseLines, relevantLines, SECOND, type Carry, type HourUsage, type LimitReading, type Provider } from "./usage-parse";
 
 const UUID = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
 const SESSION_FILE = new RegExp(`^(${UUID})\\.jsonl$`, "i");
@@ -20,33 +20,44 @@ const claudeProjects = () => resolve(process.env.CLAUDE_CONFIG_DIR || join(homed
 const codexHome = () => resolve(process.env.CODEX_HOME || join(homedir(), ".codex"));
 const AGENT_FILE = /(?:^|\/)agent-[\w-]+\.jsonl$/;
 
+/** The second account's log folder; null when it is the first account's, whose logs would count twice. */
+function secondProjects(dir: string | null): string | null {
+  if (dir === null) return null;
+  const projects = resolve(dir.startsWith("~/") ? join(homedir(), dir.slice(2)) : dir, "projects");
+  return projects === claudeProjects() ? null : projects;
+}
+
 async function entries(dir: string) {
   return readdir(dir, { withFileTypes: true }).catch(() => []);
 }
 
-async function listFiles(since: number): Promise<LogFile[]> {
+async function listFiles(since: number, second: { dir: string; since: number } | null): Promise<LogFile[]> {
   const found: LogFile[] = [];
-  const add = async (path: string, provider: Provider, sessionId: string) => {
+  const add = async (path: string, provider: Provider, sessionId: string, from = since) => {
     const info = await stat(path).catch(() => null);
-    if (info?.isFile() && info.mtimeMs >= since)
+    if (info?.isFile() && info.mtimeMs >= from)
       found.push({ path, provider, sessionId: sessionId.toLowerCase(), size: info.size, mtimeMs: info.mtimeMs });
   };
 
-  const projects = claudeProjects();
-  for (const project of await entries(projects)) {
-    if (!project.isDirectory()) continue;
-    const folder = join(projects, project.name);
-    for (const entry of await entries(folder)) {
-      const main = entry.isFile() ? SESSION_FILE.exec(entry.name) : null;
-      if (main?.[1]) await add(join(folder, entry.name), "claude-code", main[1]);
-      else if (entry.isDirectory() && SESSION_DIR.test(entry.name)) {
-        // Subagents, workflow agents under `workflows/<id>/` included, count toward the session.
-        const agents = join(folder, entry.name, "subagents");
-        for (const relative of await readdir(agents, { recursive: true }).catch(() => [] as string[]))
-          if (AGENT_FILE.test(relative)) await add(join(agents, relative), "claude-code", entry.name);
+  const claude = async (projects: string, provider: Provider, from: number) => {
+    for (const project of await entries(projects)) {
+      if (!project.isDirectory()) continue;
+      const folder = join(projects, project.name);
+      for (const entry of await entries(folder)) {
+        const main = entry.isFile() ? SESSION_FILE.exec(entry.name) : null;
+        if (main?.[1]) await add(join(folder, entry.name), provider, main[1], from);
+        else if (entry.isDirectory() && SESSION_DIR.test(entry.name)) {
+          // Subagents, workflow agents under `workflows/<id>/` included, count toward the session.
+          const agents = join(folder, entry.name, "subagents");
+          for (const relative of await readdir(agents, { recursive: true }).catch(() => [] as string[]))
+            if (AGENT_FILE.test(relative)) await add(join(agents, relative), provider, entry.name, from);
+        }
       }
     }
-  }
+  };
+  await claude(claudeProjects(), "claude-code", since);
+  const extra = secondProjects(second?.dir ?? null);
+  if (extra !== null && second !== null) await claude(extra, SECOND, second.since);
 
   const codex = codexHome();
   const sessions = join(codex, "sessions");
@@ -62,13 +73,13 @@ async function listFiles(since: number): Promise<LogFile[]> {
   return found;
 }
 
-/** Only log files under the three log folders are readable through this entry, symlinks resolved. */
-async function allowed(path: string): Promise<boolean> {
+/** Only log files under the log folders are readable through this entry, symlinks resolved. */
+async function allowed(path: string, second: string | null): Promise<boolean> {
   if (resolve(path) !== path || !path.endsWith(".jsonl")) return false;
   const real = await realpath(path);
-  const roots = [claudeProjects(), join(codexHome(), "sessions"), join(codexHome(), "archived_sessions")];
+  const roots = [claudeProjects(), secondProjects(second), join(codexHome(), "sessions"), join(codexHome(), "archived_sessions")];
   for (const root of roots) {
-    const base = await realpath(root).catch(() => null);
+    const base = root === null ? null : await realpath(root).catch(() => null);
     if (base !== null && real.startsWith(base + sep)) return true;
   }
   return false;
@@ -76,9 +87,10 @@ async function allowed(path: string): Promise<boolean> {
 
 async function readFrom(
   file: { path: string; provider: Provider; sessionId: string; offset: number; carry: string },
+  second: string | null,
   signal: AbortSignal,
 ) {
-  if (!(await allowed(file.path))) throw new Error(`Not a session log: ${file.path}`);
+  if (!(await allowed(file.path, second))) throw new Error(`Not a session log: ${file.path}`);
   const info = await stat(file.path);
   let offset = file.offset;
   let carry: Carry;
@@ -212,13 +224,13 @@ const disk = createDiskHost({
 export default experimental_defineHostEntry({
   contract: hostContract,
   handlers: {
-    usage_files: async ({ since }) => ({ files: await listFiles(since) }),
-    usage_read: async ({ files }, { signal }) => {
+    usage_files: async ({ since, second }) => ({ files: await listFiles(since, second) }),
+    usage_read: async ({ files, second }, { signal }) => {
       const read = [];
       const failed = [];
       for (const file of files) {
         try {
-          read.push(await readFrom(file, signal));
+          read.push(await readFrom(file, second, signal));
         } catch (error) {
           signal.throwIfAborted();
           // A log deleted since it was listed, or unreadable: the rest of the batch still counts.

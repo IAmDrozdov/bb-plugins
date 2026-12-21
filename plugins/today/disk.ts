@@ -34,7 +34,9 @@ export interface DiskDeps {
       layout: Layout;
       items: { id: string; title: string; bytes: number; fingerprint: string; group: "safe" | "ask"; action: Action }[];
     }): Promise<{ results: CleanResult[] }>;
-    archive(input: Pick<Layout, "archive">): Promise<{ copied: number; updated: number; versions: number; failed: string[] }>;
+    archive(
+      input: Pick<Layout, "archive"> & { second: string | null },
+    ): Promise<{ copied: number; updated: number; versions: number; failed: string[] }>;
   };
   /** Folders searched for repositories, absolute. */
   roots(): Promise<string[]>;
@@ -42,6 +44,8 @@ export interface DiskDeps {
   inUse(): Promise<string[]>;
   /** Throws when a setting is not usable: a scan or a cleanup must not guess. */
   layout(): Promise<Layout>;
+  /** The second Claude Code account's config folder as typed, whose transcripts are archived too; null without one. */
+  secondClaude(): Promise<string | null>;
   now(): number;
   changed(): void;
   warn(message: string): void;
@@ -118,7 +122,11 @@ export function createDisk(deps: DiskDeps): Disk {
   /** A failed copy is logged and never holds the scan up. */
   async function runArchive(folder: string) {
     try {
-      const copied = await deps.host.archive({ archive: folder });
+      const second = await deps.secondClaude().catch((cause: unknown) => {
+        deps.warn(`archive: second account skipped: ${String(cause)}`);
+        return null;
+      });
+      const copied = await deps.host.archive({ archive: folder, second });
       archive = { at: deps.now(), copied: copied.copied, updated: copied.updated, versions: copied.versions, failed: copied.failed.length };
       for (const failure of copied.failed.slice(0, 20)) deps.warn(`archive: ${failure}`);
       await keep("disk.archive", archive);

@@ -3,7 +3,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { dayDate, localDay, shiftDay } from "./day";
 import type { LogFile } from "./host-contract";
-import { providerSchema, type HourUsage, type LimitReading, type Provider } from "./usage-parse";
+import { providerSchema, SECOND, type HourUsage, type LimitReading, type Provider } from "./usage-parse";
 
 type Database = ReturnType<BbPluginApi["storage"]["database"]>;
 
@@ -41,7 +41,8 @@ export const usageViewSchema = z.object({
       id: z.string(),
       name: z.string(),
       short: z.string(),
-      app: appSchema,
+      /** Where the session opens; null for a second account's session outside bb, which no app can resume. */
+      app: appSchema.nullable(),
       threadId: z.string().nullable(),
       providerId: providerSchema,
       /** The id the app opens: a Claude desktop session id, else the provider's session id. */
@@ -52,6 +53,8 @@ export const usageViewSchema = z.object({
   refreshedAt: z.number().nullable(),
   refreshing: z.object({ done: z.number(), total: z.number() }).nullable(),
   error: z.string().nullable(),
+  /** The title of the second Claude Code account's tab; null while it is not set up. */
+  second: z.string().nullable(),
 });
 export type UsageView = z.infer<typeof usageViewSchema>;
 export const heatViewSchema = z.object({
@@ -95,12 +98,20 @@ export interface ThreadInfo {
   providerId: string;
   updatedAt: number;
 }
+export interface SecondAccount {
+  dir: string;
+  title: string;
+  providerId: string | null;
+}
 export interface UsageDeps {
   db: Database;
   kv: { get(key: string): Promise<unknown>; set(key: string, value: unknown): Promise<void> };
   host: {
-    files(since: number): Promise<LogFile[]>;
-    read(files: { path: string; provider: Provider; sessionId: string; offset: number; carry: string }[]): Promise<{
+    files(since: number, second: { dir: string; since: number } | null): Promise<LogFile[]>;
+    read(
+      files: { path: string; provider: Provider; sessionId: string; offset: number; carry: string }[],
+      second: string | null,
+    ): Promise<{
       files: ReadResult[];
       failed: { path: string; error: string }[];
     }>;
@@ -115,6 +126,11 @@ export interface UsageDeps {
   identities(threadId: string): Promise<string[]>;
   /** The provider's all-models weekly window now; null when it reports none. */
   limit(provider: Provider): Promise<{ usedPercent: number; resetsAt: number } | null>;
+  /**
+   * The second Claude Code account, null while it is not set up: its config folder as typed, its tab's title
+   * and the bb provider whose threads run under it. Throws when the setting is malformed.
+   */
+  second(): Promise<SecondAccount | null>;
   now(): number;
   changed(progress?: NonNullable<UsageView["refreshing"]>): void;
   warn(message: string): void;
@@ -232,11 +248,13 @@ export function createUsage(deps: UsageDeps): Usage {
     }
   });
 
-  async function readLogs(started: number) {
+  async function readLogs(started: number, second: SecondAccount | null) {
     const version = ((await deps.kv.get("usage.scanVersion")) as number | undefined) ?? 0;
     const rescan = version < SCAN_VERSION;
     const since = rescan ? 0 : (((await deps.kv.get("usage.scannedSince")) as number | undefined) ?? 0);
-    const files = await deps.host.files(since);
+    // A folder set up since the last full listing has older logs to read too.
+    const listed = (await deps.kv.get("usage.secondDir")) === second?.dir;
+    const files = await deps.host.files(since, second && { dir: second.dir, since: listed ? since : 0 });
     if (rescan && (await deps.kv.get("usage.rescanMarked")) !== SCAN_VERSION) {
       // Offset -1 marks a file to read again from the start; its counts stay until that read replaces them,
       // and a refresh that fails halfway resumes with the files still marked.
@@ -280,6 +298,7 @@ export function createUsage(deps: UsageDeps): Usage {
           offset: offsetOf(file),
           carry: offsetOf(file) > 0 ? (known.get(file.path)?.carry ?? "{}") : "{}",
         })),
+        second?.dir ?? null,
       );
       save(batch, sent, results);
       for (const { path, error } of failed) deps.warn(`could not read ${path}: ${error}`);
@@ -298,6 +317,7 @@ export function createUsage(deps: UsageDeps): Usage {
     // Files changed while this refresh ran are listed again next time.
     await deps.kv.set("usage.scannedSince", started - HOUR_MS);
     await deps.kv.set("usage.scanVersion", SCAN_VERSION);
+    await deps.kv.set("usage.secondDir", second?.dir ?? null);
   }
 
   async function readNames() {
@@ -316,24 +336,33 @@ export function createUsage(deps: UsageDeps): Usage {
     })();
   }
 
-  async function mapThreads(started: number) {
+  async function mapThreads(started: number, second: SecondAccount | null) {
     const mappedAt = ((await deps.kv.get("usage.threadsMappedAt")) as number | undefined) ?? 0;
+    // Threads of a provider named since the last mapping are mapped however old they are.
+    const secondId = second?.providerId ?? null;
+    const remap = secondId !== null && (await deps.kv.get("usage.secondProvider")) !== secondId;
     const link = db.prepare(
       `INSERT INTO usage_sessions (provider, session_id, thread_id) VALUES (?, ?, ?)
        ON CONFLICT (provider, session_id) DO UPDATE SET thread_id = excluded.thread_id`,
     );
     for (const thread of await deps.threads()) {
-      if (thread.updatedAt < mappedAt) continue;
-      const provider = providerSchema.safeParse(thread.providerId);
-      if (!provider.success) continue;
+      const provider: Provider | null =
+        thread.providerId === "claude-code" || thread.providerId === "codex"
+          ? thread.providerId
+          : thread.providerId === secondId
+            ? SECOND
+            : null;
+      if (provider === null || (thread.updatedAt < mappedAt && !(remap && provider === SECOND))) continue;
       const ids = await deps.identities(thread.id);
-      for (const id of ids) link.run(provider.data, id.toLowerCase(), thread.id);
+      for (const id of ids) link.run(provider, id.toLowerCase(), thread.id);
     }
     await deps.kv.set("usage.threadsMappedAt", started - HOUR_MS);
+    await deps.kv.set("usage.secondProvider", secondId);
   }
 
-  async function readLimits(started: number) {
+  async function readLimits(started: number, second: SecondAccount | null) {
     for (const provider of providerSchema.options) {
+      if (provider === SECOND && second?.providerId == null) continue;
       let window: { usedPercent: number; resetsAt: number } | null;
       try {
         window = await deps.limit(provider);
@@ -383,10 +412,11 @@ export function createUsage(deps: UsageDeps): Usage {
     lastError = null;
     running = (async () => {
       try {
-        await readLogs(started);
+        const second = await deps.second();
+        await readLogs(started, second);
         await readNames().catch((error: unknown) => deps.warn(`could not read session names: ${String(error)}`));
-        await mapThreads(started).catch((error: unknown) => deps.warn(`could not map bb threads: ${String(error)}`));
-        await readLimits(started);
+        await mapThreads(started, second).catch((error: unknown) => deps.warn(`could not map bb threads: ${String(error)}`));
+        await readLimits(started, second);
         await deps.kv.set("usage.refreshedAt", started);
       } catch (error) {
         lastError = error instanceof Error ? error.message : String(error);
@@ -549,7 +579,7 @@ export function createUsage(deps: UsageDeps): Usage {
           id,
           name,
           short: shortName(name),
-          app: thread ? "bb" : provider === "codex" ? "Codex" : "Claude Code",
+          app: thread ? "bb" : provider === "codex" ? "Codex" : provider === "claude-code" ? "Claude Code" : null,
           threadId: thread?.id ?? null,
           providerId: provider,
           sessionId: row?.app_session_id ?? sessionId,
@@ -607,6 +637,8 @@ export function createUsage(deps: UsageDeps): Usage {
       refreshedAt: ((await deps.kv.get("usage.refreshedAt")) as number | undefined) ?? null,
       refreshing: running === null ? null : (progress ?? { done: 0, total: 0 }),
       error: lastError,
+      // A malformed setting shows as the refresh's error, not as a broken block.
+      second: (await deps.second().catch(() => null))?.title ?? null,
     };
   }
 

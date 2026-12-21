@@ -37,10 +37,16 @@ function note(data: UsageView | null): string | null {
 export function UsageCard({ className }: { className?: string }) {
   const rpc = useRpc<typeof rpcContract>();
   const [providerValue, setProvider] = useStored("today.usage.provider", "claude-code");
-  const provider: Provider = providerValue === "codex" ? "codex" : "claude-code";
+  const provider: Provider = providerValue === "codex" || providerValue === "claude-second" ? providerValue : "claude-code";
   const [metric, setMetric] = useStored("today.usage.metric", "pct");
   const [to, setTo] = useState<string | null>(null);
   const { data, error, reload } = useLoad(() => rpc.call("usage_view", { provider, to }), `${provider}:${to ?? ""}`);
+  const providers = data?.second ? [...PROVIDERS, { id: "claude-second" as const, title: data.second }] : PROVIDERS;
+  const providerTitle = providers.find((item) => item.id === provider)?.title ?? "Claude Code";
+  // The second account's tab went away with its setting.
+  useEffect(() => {
+    if (data?.provider === "claude-second" && data.second === null) setProvider("claude-code");
+  }, [data]);
   const [viewValue, setView] = useStored("today.usage.view", "chart");
   const heatShown = viewValue === "heat";
   const [measureValue, setMeasure] = useStored("today.usage.heat", "tokens");
@@ -107,7 +113,7 @@ export function UsageCard({ className }: { className?: string }) {
   useEffect(() => {
     if (data === null || chart.current === null) return;
     const entities = new Map<string, ChartEntity>(
-      data.entities.map((entity) => [entity.id, { name: entity.name, short: entity.short, app: entity.app }]),
+      data.entities.map((entity) => [entity.id, { name: entity.name, short: entity.short, app: entity.app ?? "" }]),
     );
     chart.current.update(
       { key: `${data.provider}:${data.from}`, days: data.days, entities, today: data.today, canForward: data.to < data.today },
@@ -146,10 +152,11 @@ export function UsageCard({ className }: { className?: string }) {
         <>
           <Segmented
             title="Провайдер"
-            tabs={PROVIDERS.map((item) => item.title)}
-            active={PROVIDERS.find((item) => item.id === provider)?.title ?? "Claude Code"}
+            className="today-providers"
+            tabs={providers.map((item) => item.title)}
+            active={providerTitle}
             onChoose={(title) => {
-              setProvider(PROVIDERS.find((item) => item.title === title)?.id ?? "claude-code");
+              setProvider(providers.find((item) => item.title === title)?.id ?? "claude-code");
               setTo(null);
             }}
           />
@@ -206,7 +213,7 @@ export function UsageCard({ className }: { className?: string }) {
         </>
       ) : null}
       {!heatShown && data !== null && data.refreshedAt !== null && empty && !refreshing ? (
-        <Placeholder>За эти дни сессий {provider === "codex" ? "Codex" : "Claude Code"} нет.</Placeholder>
+        <Placeholder>За эти дни сессий {providerTitle} нет.</Placeholder>
       ) : null}
       <div className="today-chart min-w-0" hidden={heatShown || data === null || data.refreshedAt === null || empty}>
         <div ref={chartRoot} />

@@ -58,6 +58,9 @@ async function setup() {
     scanFails: false,
     archiveFails: false,
     archive: "~/transcripts",
+    /** The second Claude Code account's folder, or the error its setting gives. */
+    second: null as string | Error | null,
+    archivedSecond: [] as (string | null)[],
     cleanFails: false,
     kvFails: false,
     /** Lets a test hold the host scan open, to see the card busy. */
@@ -90,8 +93,9 @@ async function setup() {
         if (state.cleanFails) throw new Error("timeout");
         return { results: state.results(items.map((item) => item.id)) };
       },
-      archive: async () => {
+      archive: async ({ second }) => {
         state.calls.push("archive");
+        state.archivedSecond.push(second);
         if (state.archiveFails) throw new Error("disk full");
         return { copied: 3, updated: 1, versions: 0, failed: [] };
       },
@@ -99,6 +103,10 @@ async function setup() {
     roots: async () => ["/Users/u/work"],
     layout: async () => ({ runsFolder: "agent_runs", standPrefixes: ["task", "job"], archive: state.archive }),
     inUse: async () => [],
+    secondClaude: async () => {
+      if (state.second instanceof Error) throw state.second;
+      return state.second;
+    },
     now: () => state.now,
     changed: () => void (state.changes += 1),
     warn: (message) => void state.warnings.push(message),
@@ -163,6 +171,21 @@ it("scans even when the archive fails, and says so in the log", async () => {
   await disk.settled();
   expect((await disk.view()).scan).not.toBeNull();
   expect(state.warnings.join(" ")).toContain("archive failed");
+});
+
+it("archives a second Claude Code account's transcripts too, and the first account's when its setting is malformed", async () => {
+  const { disk, state } = await setup();
+  state.second = "~/.claude-second";
+  disk.refresh();
+  await disk.settled();
+  state.second = new Error("Папка второго аккаунта Claude Code в настройках — полный путь или путь от «~/».");
+  disk.refresh();
+  await disk.settled();
+  expect(state.archivedSecond).toEqual(["~/.claude-second", null]);
+  expect(state.warnings).toEqual([
+    "archive: second account skipped: Error: Папка второго аккаунта Claude Code в настройках — полный путь или путь от «~/».",
+  ]);
+  expect((await disk.view()).archive).toMatchObject({ copied: 3 });
 });
 
 it("keeps the last good scan and shows the error when a scan fails", async () => {

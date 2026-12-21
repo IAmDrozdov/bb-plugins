@@ -847,17 +847,21 @@ export function createDiskHost(deps: DiskHostDeps) {
   }
 
   /**
-   * Copies Claude Code transcripts to the archive folder as APFS clones. An archived copy is replaced only by
-   * a snapshot that contains all of it; anything else goes beside it as `<name>.v<mtime>`. Nothing is deleted.
+   * Copies Claude Code transcripts to the archive folder as APFS clones, a second account's (`second`, its config
+   * folder) to `claude-second/`. An archived copy is replaced only by a snapshot that contains all of it; anything
+   * else goes beside it as `<name>.v<mtime>`. Nothing is deleted.
    */
-  async function archive(layout: Pick<Layout, "archive">): Promise<{ copied: number; updated: number; versions: number; failed: string[] }> {
-    const source = join(process.env.CLAUDE_CONFIG_DIR || join(home, ".claude"), "projects");
+  async function archive(
+    input: Pick<Layout, "archive"> & { second?: string | null },
+  ): Promise<{ copied: number; updated: number; versions: number; failed: string[] }> {
     const counts = { copied: 0, updated: 0, versions: 0, failed: [] as string[] };
-    const root = archiveFolder(layout, home);
+    const root = archiveFolder(input, home);
     if (root === null) return counts;
-    const target = join(root, "claude", "projects");
+    const main = resolve(process.env.CLAUDE_CONFIG_DIR || join(home, ".claude"), "projects");
+    const trees = [{ source: main, target: join(root, "claude", "projects") }];
+    const second = input.second ? resolve(archiveFolder({ archive: input.second }, home)!, "projects") : null;
+    if (second !== null && second !== main) trees.push({ source: second, target: join(root, "claude-second", "projects") });
     const scratch = join(root, ".partial");
-    const files = (await readdir(source, { recursive: true, withFileTypes: true }).catch(() => [])).filter((entry) => entry.isFile());
     const listings = new Map<string, string[]>();
     const listing = async (dir: string) => {
       let names = listings.get(dir);
@@ -865,57 +869,60 @@ export function createDiskHost(deps: DiskHostDeps) {
       return names;
     };
     let serial = 0;
-    for (const entry of files) {
-      const from = join(entry.parentPath ?? (entry as unknown as { path: string }).path, entry.name);
-      const to = join(target, from.slice(source.length + 1));
-      const dir = dirname(to);
-      const ext = extname(to);
-      const stem = basename(to, ext);
-      const partial = join(scratch, `${process.pid}-${serial++}`);
-      try {
-        const src = await stat(from);
-        // The newest of the copy and its versions is the one a growing file continues.
-        const pattern = new RegExp(`^${stem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.v(\\d+)(?:-(\\d+))?${ext.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
-        const versions = (await listing(dir))
-          .map((name) => ({ name, match: pattern.exec(name) }))
-          .filter((found) => found.match !== null)
-          .sort((a, b) => Number(a.match![1]) - Number(b.match![1]) || Number(a.match![2] ?? 0) - Number(b.match![2] ?? 0));
-        const head = versions.length > 0 ? join(dir, versions[versions.length - 1]!.name) : to;
-        // Only a missing copy counts as none; any other error must not lead to writing over it.
-        const current = await stat(head).catch((error: NodeJS.ErrnoException) => {
-          if (error.code === "ENOENT") return null;
-          throw error;
-        });
-        if (current !== null && current.size === src.size && Math.floor(current.mtimeMs) === Math.floor(src.mtimeMs)) continue;
-        await mkdir(scratch, { recursive: true });
-        await mkdir(dir, { recursive: true });
-        await copyFile(from, partial, constants.COPYFILE_FICLONE);
-        await utimes(partial, src.atime, src.mtime);
-        const snapshot = await stat(partial);
-        if (current === null) {
-          await rename(partial, to);
-          counts.copied += 1;
-        } else if (snapshot.size >= current.size && (await prefixEqual(head, partial, current.size))) {
-          if (snapshot.size === current.size) {
-            await unlink(partial);
-            await utimes(head, src.atime, src.mtime);
+    for (const { source, target } of trees) {
+      const files = (await readdir(source, { recursive: true, withFileTypes: true }).catch(() => [])).filter((entry) => entry.isFile());
+      for (const entry of files) {
+        const from = join(entry.parentPath ?? (entry as unknown as { path: string }).path, entry.name);
+        const to = join(target, from.slice(source.length + 1));
+        const dir = dirname(to);
+        const ext = extname(to);
+        const stem = basename(to, ext);
+        const partial = join(scratch, `${process.pid}-${serial++}`);
+        try {
+          const src = await stat(from);
+          // The newest of the copy and its versions is the one a growing file continues.
+          const pattern = new RegExp(`^${stem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.v(\\d+)(?:-(\\d+))?${ext.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
+          const versions = (await listing(dir))
+            .map((name) => ({ name, match: pattern.exec(name) }))
+            .filter((found) => found.match !== null)
+            .sort((a, b) => Number(a.match![1]) - Number(b.match![1]) || Number(a.match![2] ?? 0) - Number(b.match![2] ?? 0));
+          const head = versions.length > 0 ? join(dir, versions[versions.length - 1]!.name) : to;
+          // Only a missing copy counts as none; any other error must not lead to writing over it.
+          const current = await stat(head).catch((error: NodeJS.ErrnoException) => {
+            if (error.code === "ENOENT") return null;
+            throw error;
+          });
+          if (current !== null && current.size === src.size && Math.floor(current.mtimeMs) === Math.floor(src.mtimeMs)) continue;
+          await mkdir(scratch, { recursive: true });
+          await mkdir(dir, { recursive: true });
+          await copyFile(from, partial, constants.COPYFILE_FICLONE);
+          await utimes(partial, src.atime, src.mtime);
+          const snapshot = await stat(partial);
+          if (current === null) {
+            await rename(partial, to);
+            counts.copied += 1;
+          } else if (snapshot.size >= current.size && (await prefixEqual(head, partial, current.size))) {
+            if (snapshot.size === current.size) {
+              await unlink(partial);
+              await utimes(head, src.atime, src.mtime);
+            } else {
+              // The snapshot holds every byte of the old copy and more: nothing is lost by the swap.
+              await rename(partial, head);
+              counts.updated += 1;
+            }
           } else {
-            // The snapshot holds every byte of the old copy and more: nothing is lost by the swap.
-            await rename(partial, head);
-            counts.updated += 1;
+            const taken = new Set(await listing(dir));
+            const stamp = Math.floor(src.mtimeMs);
+            let name = `${stem}.v${stamp}${ext}`;
+            for (let n = 2; taken.has(name); n += 1) name = `${stem}.v${stamp}-${n}${ext}`;
+            await rename(partial, join(dir, name));
+            listings.delete(dir);
+            counts.versions += 1;
           }
-        } else {
-          const taken = new Set(await listing(dir));
-          const stamp = Math.floor(src.mtimeMs);
-          let name = `${stem}.v${stamp}${ext}`;
-          for (let n = 2; taken.has(name); n += 1) name = `${stem}.v${stamp}-${n}${ext}`;
-          await rename(partial, join(dir, name));
-          listings.delete(dir);
-          counts.versions += 1;
+        } catch (error) {
+          counts.failed.push(`${from}: ${error instanceof Error ? error.message : String(error)}`);
+          await unlink(partial).catch(() => undefined);
         }
-      } catch (error) {
-        counts.failed.push(`${from}: ${error instanceof Error ? error.message : String(error)}`);
-        await unlink(partial).catch(() => undefined);
       }
     }
     return counts;

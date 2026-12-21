@@ -2,7 +2,7 @@ import { afterEach, expect, it } from "vitest";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import type { LogFile } from "./host-contract";
 import { createTodos } from "./todos";
-import { createUsage, shortName, type ReadResult, type ThreadInfo, type UsageDeps } from "./usage";
+import { createUsage, shortName, type ReadResult, type SecondAccount, type ThreadInfo, type UsageDeps } from "./usage";
 import { emptyHour, type HourUsage, type LimitReading, type Provider } from "./usage-parse";
 
 type Hours = (Partial<HourUsage> & { hour: number })[];
@@ -30,12 +30,17 @@ async function setup(files: FakeFile[], threads: ThreadInfo[] = [], identities: 
   hosts.push(harness.lifecycle);
   await createTodos(bb.storage, { today: () => "2026-12-15", changed: () => {}, warn: () => {} });
   const reads: { path: string; offset: number }[][] = [];
+  const listings: { since: number; second: { dir: string; since: number } | null }[] = [];
   const state = {
     files,
-    limits: { "claude-code": { usedPercent: 30, resetsAt: NOW + 2 * 86_400_000 }, codex: null } as Record<
+    limits: { "claude-code": { usedPercent: 30, resetsAt: NOW + 2 * 86_400_000 }, codex: null, "claude-second": null } as Record<
       Provider,
       { usedPercent: number; resetsAt: number } | null
     >,
+    limitsAsked: [] as Provider[],
+    second: null as SecondAccount | Error | null,
+    /** The folder the host was last allowed to read the second account's logs from. */
+    secondRead: undefined as string | null | undefined,
     warnings: [] as string[],
     /** The host's listing fails, as when the machine is offline. */
     offline: false,
@@ -46,11 +51,15 @@ async function setup(files: FakeFile[], threads: ThreadInfo[] = [], identities: 
     db: bb.storage.database(),
     kv: bb.storage.kv,
     host: {
-      files: async () => {
+      files: async (since, second) => {
         if (state.offline) throw new Error("host offline");
-        return state.files.map(({ path, provider, sessionId, size, mtimeMs }) => ({ path, provider, sessionId, size, mtimeMs }));
+        listings.push({ since, second });
+        return state.files
+          .filter((file) => file.provider !== "claude-second" || second !== null)
+          .map(({ path, provider, sessionId, size, mtimeMs }) => ({ path, provider, sessionId, size, mtimeMs }));
       },
-      read: async (batch) => {
+      read: async (batch, second) => {
+        state.secondRead = second;
         reads.push(batch.map(({ path, offset }) => ({ path, offset })));
         const failed = batch.filter((entry) => state.unreadable.has(entry.path)).map(({ path }) => ({ path, error: "ENOENT" }));
         const files = batch.filter((entry) => !state.unreadable.has(entry.path)).map((entry): ReadResult => {
@@ -77,7 +86,14 @@ async function setup(files: FakeFile[], threads: ThreadInfo[] = [], identities: 
     },
     threads: async () => threads,
     identities: async (threadId) => identities[threadId] ?? [],
-    limit: async (provider) => state.limits[provider],
+    limit: async (provider) => {
+      state.limitsAsked.push(provider);
+      return state.limits[provider];
+    },
+    second: async () => {
+      if (state.second instanceof Error) throw state.second;
+      return state.second;
+    },
     now: () => NOW,
     changed: () => {},
     warn: (message) => void state.warnings.push(message),
@@ -87,7 +103,7 @@ async function setup(files: FakeFile[], threads: ThreadInfo[] = [], identities: 
     expect(usage.refresh()).toBe(true);
     await usage.settled();
   };
-  return { usage, reads, state, refresh, kv: bb.storage.kv };
+  return { usage, reads, listings, state, refresh, kv: bb.storage.kv };
 }
 
 const file = (n: number, hours: Hours, extra: Partial<FakeFile> = {}): FakeFile => ({
@@ -325,4 +341,86 @@ it("leaves out the prompt an agent started a child thread with, but not one the 
   );
   await refresh();
   expect((await usage.heat("claude-code")).days.map((day) => day.detail?.messages)).toEqual([3, 8]);
+});
+
+const secondFile = (n: number, hours: Hours) => file(n, hours, { provider: "claude-second", path: `/second/${n}.jsonl` });
+const SECOND_ACCOUNT: SecondAccount = { dir: "~/.claude-second", title: "Claude Code 2", providerId: "acp-second" };
+
+it("counts a second Claude Code account on its own tab, with its bb threads and its weekly limit", async () => {
+  const { usage, state, refresh } = await setup(
+    [
+      file(1, [{ hour: TODAY_10, tokens: 1000, weighted: 300 }]),
+      secondFile(5, [{ hour: TODAY_10, tokens: 400, weighted: 100 }]),
+      secondFile(6, [{ hour: TODAY_10, tokens: 100, weighted: 100 }]),
+    ],
+    [thread("thr_w", { title: "Тред второго аккаунта", providerId: "acp-second" }), thread("thr_m")],
+    { thr_w: [sid(5)], thr_m: [sid(1)] },
+  );
+  state.second = SECOND_ACCOUNT;
+  state.limits["claude-second"] = { usedPercent: 10, resetsAt: NOW + 86_400_000 };
+  await refresh();
+
+  const view = await usage.view("claude-second", null);
+  expect(view.second).toBe("Claude Code 2");
+  expect(view.days.at(-1)?.sessions.map(({ id, tokens }) => [id, tokens])).toEqual([
+    ["thread:thr_w", 400],
+    [`session:${sid(6)}`, 100],
+  ]);
+  expect(view.entities).toEqual([
+    expect.objectContaining({ id: "thread:thr_w", app: "bb", threadId: "thr_w", providerId: "claude-second" }),
+    // No app resumes a session of the second account.
+    expect.objectContaining({ id: `session:${sid(6)}`, app: null, threadId: null }),
+  ]);
+  expect(view.days.at(-1)?.pct).toBeCloseTo(10);
+  expect(view.limit?.usedPercent).toBe(10);
+  expect(state.secondRead).toBe("~/.claude-second");
+  // The first account counts only its own logs.
+  expect((await usage.view("claude-code", null)).days.at(-1)?.tokens).toBe(1000);
+});
+
+it("lists a second account's folder from the start once it is set up, and maps its threads however old", async () => {
+  const { usage, listings, state, refresh } = await setup(
+    [secondFile(5, [{ hour: YESTERDAY_10, tokens: 400, weighted: 100 }])],
+    [thread("thr_w", { providerId: "acp-second", updatedAt: NOW - 30 * 86_400_000 })],
+    { thr_w: [sid(5)] },
+  );
+  await refresh();
+  expect(listings.at(-1)).toEqual({ since: 0, second: null });
+  expect((await usage.view("claude-code", null)).second).toBeNull();
+
+  state.second = SECOND_ACCOUNT;
+  await refresh();
+  expect(listings.at(-1)).toEqual({ since: NOW - 3_600_000, second: { dir: "~/.claude-second", since: 0 } });
+  expect((await usage.view("claude-second", null)).entities).toEqual([expect.objectContaining({ threadId: "thr_w" })]);
+
+  await refresh();
+  expect(listings.at(-1)?.second).toEqual({ dir: "~/.claude-second", since: NOW - 3_600_000 });
+});
+
+it("leaves the second account's limit and threads out while its bb provider is not named", async () => {
+  const { usage, state, refresh } = await setup(
+    [secondFile(5, [{ hour: TODAY_10, tokens: 400, weighted: 100 }])],
+    [thread("thr_w", { providerId: "acp-second" })],
+    { thr_w: [sid(5)] },
+  );
+  state.second = { ...SECOND_ACCOUNT, providerId: null };
+  await refresh();
+
+  expect(state.limitsAsked).toEqual(["claude-code", "codex"]);
+  const view = await usage.view("claude-second", null);
+  expect(view.entities).toEqual([expect.objectContaining({ id: `session:${sid(5)}`, threadId: null })]);
+  expect(view.days.at(-1)).toMatchObject({ tokens: 400, pct: null });
+});
+
+it("reports a malformed second-account setting as the refresh's error, without its tab", async () => {
+  const { usage, state, refresh } = await setup([file(1, [{ hour: TODAY_10, tokens: 10, weighted: 1 }])]);
+  await refresh();
+  const malformed = new Error("Папка второго аккаунта Claude Code в настройках — полный путь или путь от «~/».");
+  state.second = malformed;
+  await refresh();
+
+  const view = await usage.view("claude-code", null);
+  expect(view.second).toBeNull();
+  expect(view.error).toBe(malformed.message);
+  expect(view.days.at(-1)?.tokens).toBe(10);
 });

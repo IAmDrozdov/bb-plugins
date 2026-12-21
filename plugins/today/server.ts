@@ -11,9 +11,9 @@ import { createReport, permissionModeSchema, reportSchema } from "./reports";
 import { createTodos, todoSchema } from "./todos";
 import { createDisk, diskViewSchema, type DiskDeps } from "./disk";
 import { layoutSchema } from "./disk-model";
-import { hostContract } from "./host-contract";
-import { createUsage, heatViewSchema, usageViewSchema, type ThreadInfo } from "./usage";
-import { providerSchema, type Provider } from "./usage-parse";
+import { folderSchema, hostContract } from "./host-contract";
+import { createUsage, heatViewSchema, usageViewSchema, type SecondAccount, type ThreadInfo } from "./usage";
+import { providerSchema, SECOND, type Provider } from "./usage-parse";
 
 export type { PrFix } from "./fixes";
 export type { PullRequest } from "./pull-requests";
@@ -90,8 +90,20 @@ export const DISK_CHANGED = "disk-changed";
 const PROVIDER = "claude-code";
 const PRS_FRESH_MS = 2 * 60_000;
 
+/** The second Claude Code account's config folder as set; null when unset. Throws when malformed. */
+function secondClaudeDir(value: string): string | null {
+  const dir = value.trim().replace(/(.)\/+$/, "$1");
+  if (dir === "") return null;
+  if (!folderSchema.safeParse(dir).success)
+    throw new Error("Папка второго аккаунта Claude Code в настройках — полный путь или путь от «~/».");
+  return dir;
+}
+
 /** What the token usage reads from bb and this machine. */
-function usageSources(bb: BbPluginApi) {
+function usageSources(
+  bb: BbPluginApi,
+  read: () => Promise<{ secondClaudeDir: string; secondClaudeTitle: string; secondClaudeProvider: string }>,
+) {
   let client: ReturnType<typeof bb.hosts.experimental_client<typeof hostContract>> | null = null;
   const host = async () => {
     const { primaryHostId } = await bb.sdk.system.config();
@@ -99,6 +111,37 @@ function usageSources(bb: BbPluginApi) {
     client ??= bb.hosts.experimental_client({ contract: hostContract });
     return { client, hostId: primaryHostId };
   };
+  async function second(): Promise<SecondAccount | null> {
+    const values = await read();
+    const dir = secondClaudeDir(values.secondClaudeDir);
+    if (dir === null) return null;
+    return { dir, title: values.secondClaudeTitle.trim() || "Claude Code 2", providerId: values.secondClaudeProvider.trim() || null };
+  }
+  const resources = (pluginId: string) =>
+    bb.sdk.plugins
+      .callRpc({
+        pluginId,
+        method: "provider-usage.v1.listResources",
+        input: {},
+        outputSchema: z.object({ resources: z.array(z.object({ id: z.string(), providerId: z.string().optional() }).passthrough()) }),
+      })
+      .then((listed) => listed.resources);
+  /** The plugin and resource reporting a provider's usage; the second account's is found by its bb provider. */
+  async function sourceOf(provider: Provider): Promise<{ pluginId: string; resourceId: string } | null> {
+    if (provider !== SECOND) {
+      const pluginId = `provider-${provider}`;
+      const resource = (await resources(pluginId))[0];
+      return resource === undefined ? null : { pluginId, resourceId: resource.id };
+    }
+    const providerId = (await second())?.providerId;
+    if (!providerId) return null;
+    for (const { pluginId } of await bb.sdk.plugins.experimental_discoverRpc({ method: "provider-usage.v1.listResources" })) {
+      // One source failing does not hide the others.
+      const resource = (await resources(pluginId).catch(() => [])).find((candidate) => candidate.providerId === providerId);
+      if (resource !== undefined) return { pluginId, resourceId: resource.id };
+    }
+    return null;
+  }
   const usageWindow = z.object({
     usage: z
       .object({
@@ -109,15 +152,16 @@ function usageSources(bb: BbPluginApi) {
       .passthrough(),
   });
   return {
+    second,
     host: {
-      async files(since: number) {
+      async files(since: number, second: { dir: string; since: number } | null) {
         const { client, hostId } = await host();
-        return (await client.call("usage_files", { since }, { hostId })).files;
+        return (await client.call("usage_files", { since, second }, { hostId })).files;
       },
-      async read(files: { path: string; provider: Provider; sessionId: string; offset: number; carry: string }[]) {
+      async read(files: { path: string; provider: Provider; sessionId: string; offset: number; carry: string }[], second: string | null) {
         const { client, hostId } = await host();
         // A batch of fresh logs can take longer than the default 30 s.
-        return client.call("usage_read", { files }, { hostId, timeoutMs: 10 * 60_000 });
+        return client.call("usage_read", { files, second }, { hostId, timeoutMs: 10 * 60_000 });
       },
       async names() {
         const { client, hostId } = await host();
@@ -159,19 +203,12 @@ function usageSources(bb: BbPluginApi) {
       return [...ids];
     },
     async limit(provider: Provider) {
-      const pluginId = `provider-${provider}`;
-      const { resources } = await bb.sdk.plugins.callRpc({
-        pluginId,
-        method: "provider-usage.v1.listResources",
-        input: {},
-        outputSchema: z.object({ resources: z.array(z.object({ id: z.string() }).passthrough()) }),
-      });
-      const resource = resources[0];
-      if (resource === undefined) return null;
+      const source = await sourceOf(provider);
+      if (source === null) return null;
       const { usage } = await bb.sdk.plugins.callRpc({
-        pluginId,
+        pluginId: source.pluginId,
         method: "provider-usage.v1.getResource",
-        input: { resourceId: resource.id, refresh: true },
+        input: { resourceId: source.resourceId, refresh: true },
         outputSchema: usageWindow,
       });
       const weekly = usage.windows?.find((window) => window.kind === "weekly" && !window.model);
@@ -189,7 +226,10 @@ const listed = (text: string) =>
     .filter(Boolean);
 
 /** What the «Диск» card asks of the machine and of bb. */
-function diskSources(bb: BbPluginApi, read: () => Promise<{ diskRoots: string; diskRunsFolder: string; diskStandPrefixes: string; diskArchive: string }>) {
+function diskSources(
+  bb: BbPluginApi,
+  read: () => Promise<{ diskRoots: string; diskRunsFolder: string; diskStandPrefixes: string; diskArchive: string; secondClaudeDir: string }>,
+) {
   let client: ReturnType<typeof bb.hosts.experimental_client<typeof hostContract>> | null = null;
   const host = async () => {
     const { primaryHostId } = await bb.sdk.system.config();
@@ -226,6 +266,9 @@ function diskSources(bb: BbPluginApi, read: () => Promise<{ diskRoots: string; d
       });
       if (!layout.success) throw new Error("Настройки «Диска» неверны: папка прогонов — одно имя без «/», префиксы стендов — латинские буквы через запятую, папка архива — полный путь или путь от «~/».");
       return layout.data;
+    },
+    async secondClaude() {
+      return secondClaudeDir((await read()).secondClaudeDir);
     },
     async inUse() {
       const paths: string[] = [];
@@ -312,6 +355,19 @@ export function createPlugin(exec: Exec) {
         description: "Перед каждым сканом сюда копируются транскрипты Claude Code, и отсюда ничего не удаляется. Пусто — архива нет.",
         default: "",
       },
+      secondClaudeDir: {
+        type: "string",
+        label: "Папка второго аккаунта Claude Code",
+        description: "Его CLAUDE_CONFIG_DIR, полный путь или от «~/». Его токены и лимит — на своей вкладке «Токенов и лимитов». Пусто — вкладки нет.",
+        default: "",
+      },
+      secondClaudeTitle: { type: "string", label: "Название вкладки второго аккаунта", default: "Claude Code 2" },
+      secondClaudeProvider: {
+        type: "string",
+        label: "Провайдер bb второго аккаунта",
+        description: "Id провайдера из `bb provider list`, который работает под этим аккаунтом: его треды и недельный лимит идут на вкладку. Пусто — без них.",
+        default: "",
+      },
     });
 
     const today = () => localDay(new Date());
@@ -374,7 +430,7 @@ export function createPlugin(exec: Exec) {
     const usage = createUsage({
       db: bb.storage.database(),
       kv: bb.storage.kv,
-      ...usageSources(bb),
+      ...usageSources(bb, () => settings.get()),
       now: () => Date.now(),
       changed: (progress) => bb.realtime.publish(USAGE_CHANGED, progress ?? null),
       warn: (message) => bb.log.warn(message),

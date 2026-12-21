@@ -10,11 +10,12 @@ const M = 1e6;
  * Lower bounds of steps 2 to 5 (README, «The calendar»).
  * Fixed, so a cell never changes color because of other days.
  */
-const STEPS: Record<Measure, Record<Provider, [number, number, number, number]>> = {
-  tokens: { "claude-code": [50 * M, 150 * M, 400 * M, 1000 * M], codex: [5 * M, 15 * M, 40 * M, 100 * M] },
-  messages: { "claude-code": [5, 15, 30, 60], codex: [5, 15, 30, 60] },
-  sessions: { "claude-code": [3, 6, 12, 25], codex: [3, 6, 12, 25] },
+const STEPS: Record<Measure, Record<"claude" | "codex", [number, number, number, number]>> = {
+  tokens: { claude: [50 * M, 150 * M, 400 * M, 1000 * M], codex: [5 * M, 15 * M, 40 * M, 100 * M] },
+  messages: { claude: [5, 15, 30, 60], codex: [5, 15, 30, 60] },
+  sessions: { claude: [3, 6, 12, 25], codex: [3, 6, 12, 25] },
 };
+const family = (provider: Provider) => (provider === "codex" ? "codex" : "claude");
 export const MEASURES: { id: Measure; title: string }[] = [
   { id: "tokens", title: "Токены" },
   { id: "messages", title: "Сообщения" },
@@ -30,7 +31,7 @@ export function valueOf(day: HeatDay | undefined, measure: Measure): number | nu
 
 /** 0 for an empty day, else 1 to 5. */
 export function stepOf(value: number, measure: Measure, provider: Provider): number {
-  return value <= 0 ? 0 : 1 + STEPS[measure][provider].filter((bound) => value >= bound).length;
+  return value <= 0 ? 0 : 1 + STEPS[measure][family(provider)].filter((bound) => value >= bound).length;
 }
 
 const decimal = (value: number) => value.toLocaleString("ru", { maximumFractionDigits: value < 10 ? 1 : 0 });
@@ -44,7 +45,7 @@ export const textOf = (value: number, measure: Measure) =>
 
 /** What each color means, from step 1 to 5: «< 50M», «50M+», …. */
 export const legend = (measure: Measure, provider: Provider): string[] => {
-  const bounds = STEPS[measure][provider];
+  const bounds = STEPS[measure][family(provider)];
   return [`< ${textOf(bounds[0], measure)}`, ...bounds.map((bound) => `${textOf(bound, measure)}+`)];
 };
 

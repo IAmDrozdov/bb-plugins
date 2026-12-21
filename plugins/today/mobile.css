@@ -26,6 +26,8 @@
   .today-page [role=tablist] { flex: 1 1 auto; }
   .today-page [role=tab] { flex: 1; padding-inline: 7px; min-height: 38px; }
   .today-actions [role=tablist]:has(:nth-child(4)) { flex-basis: 100%; order: 1; }
+  /* A second account's title is long: it takes its width, the short ones share the rest. */
+  .today-providers [role=tab] { white-space: nowrap; }
   .today-subhead { gap: 4px; }
   .today-subhead > p { font-size: 13px; }
   .today-return { display: inline-flex; }

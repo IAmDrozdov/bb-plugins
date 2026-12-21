@@ -15,6 +15,7 @@ export interface ChartDay {
 export interface ChartEntity {
   name: string;
   short: string;
+  /** The app the session opens in; empty when it opens nowhere. */
   app: string;
 }
 export interface ChartInput {
@@ -238,6 +239,7 @@ export function createUsageChart(root: HTMLElement, handlers: ChartHandlers): Us
 
   let days: Day[] = [];
   let entities = new Map<string, ChartEntity>();
+  const appOf = (id: string) => (id === REST ? "" : (entities.get(id)?.app ?? ""));
   let legendDay: number | null = null;
   let shownKey = "";
   let today = "";
@@ -324,7 +326,7 @@ export function createUsageChart(root: HTMLElement, handlers: ChartHandlers): Us
     if (day === undefined) return;
     $("sessions").innerHTML = day.pieces
       .map((piece) => {
-        const app = piece.id === REST ? "" : `${escape(entities.get(piece.id)?.app ?? "")} ↗`;
+        const app = appOf(piece.id) ? `${escape(appOf(piece.id))} ↗` : "";
         return `<div><span class="text-foreground">${escape(shortOf(piece))}</span><small class="text-blue-500">${app}</small><b class="text-foreground" style="bottom:${45 + (value(piece) / scale()) * height}px">${label(value(piece))}</b></div>`;
       })
       .join("");
@@ -537,7 +539,7 @@ export function createUsageChart(root: HTMLElement, handlers: ChartHandlers): Us
         ? current.pieces
             .map(
               (piece, k) =>
-                `<button type="button" data-index="${k}" aria-label="${escape(nameOf(piece))}, ${escape(both(piece))}${piece.id === REST ? "" : ` · Открыть в ${escape(entities.get(piece.id)?.app ?? "")}`}"></button>`,
+                `<button type="button" data-index="${k}" aria-label="${escape(nameOf(piece))}, ${escape(both(piece))}${appOf(piece.id) ? ` · Открыть в ${escape(appOf(piece.id))}` : ""}"></button>`,
             )
             .join("")
         : days
@@ -691,7 +693,9 @@ export function createUsageChart(root: HTMLElement, handlers: ChartHandlers): Us
       html +=
         section.id === REST
           ? `<span class="text-muted-foreground">${(section.merged ?? []).slice(0, 6).map(({ id }) => escape(entities.get(id)?.short ?? "")).join(", ")}${(section.merged?.length ?? 0) > 6 ? "…" : ""}</span>`
-          : `<span class="ut-go text-blue-500">Открыть в ${escape(entities.get(section.id)?.app ?? "")} ↗</span>`;
+          : appOf(section.id)
+            ? `<span class="ut-go text-blue-500">Открыть в ${escape(appOf(section.id))} ↗</span>`
+            : "";
     }
     if (tip.hidden || tip.innerHTML !== html) tip.innerHTML = html;
     tip.hidden = false;

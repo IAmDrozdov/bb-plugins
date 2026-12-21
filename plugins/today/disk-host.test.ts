@@ -539,6 +539,21 @@ describe("the transcript archive", () => {
     expect(readdirSync(home).sort()).toEqual(before);
   });
 
+  it("copies a second account's transcripts to their own folder, and the first account's only once", async () => {
+    mkdirSync(join(home, ".claude", "projects", "p"), { recursive: true });
+    writeFileSync(join(home, ".claude", "projects", "p", "a.jsonl"), "1\n");
+    mkdirSync(join(home, ".claude-second", "projects", "q"), { recursive: true });
+    writeFileSync(join(home, ".claude-second", "projects", "q", "b.jsonl"), "2\n");
+
+    expect(await host().archive({ archive: "~/transcripts", second: "~/.claude-second" })).toMatchObject({ copied: 2, failed: [] });
+    expect(readFileSync(join(home, "transcripts", "claude", "projects", "p", "a.jsonl"), "utf8")).toBe("1\n");
+    expect(readFileSync(join(home, "transcripts", "claude-second", "projects", "q", "b.jsonl"), "utf8")).toBe("2\n");
+
+    rmSync(join(home, "transcripts"), { recursive: true, force: true });
+    expect(await host().archive({ archive: "~/transcripts", second: "~/.claude" })).toMatchObject({ copied: 1 });
+    expect(existsSync(join(home, "transcripts", "claude-second"))).toBe(false);
+  });
+
   it("copies, follows appends, keeps a rewritten file beside the old copy and never deletes", async () => {
     const source = join(home, ".claude", "projects", "p");
     const target = join(home, "transcripts", "claude", "projects", "p");

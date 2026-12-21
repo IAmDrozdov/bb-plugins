@@ -24,6 +24,8 @@ it("counts a Claude response once across its content blocks, and only what grew"
   const grown = { ...usage, output_tokens: 8 };
   const next = parseLines([claude("r1", 2, usage), claude("r1", 2, grown), claude("r2", 3, usage)], "claude-code", SID, first.carry);
   expect(next.hours).toEqual([{ hour: HOUR, tokens: 3 + 135, weighted: expect.any(Number), read: 100, written: 38, messages: 0 }]);
+  // A second account's logs are Claude Code logs too.
+  expect(parseLines([claude("r1", 1, usage), claude("r1", 1, usage)], "claude-second", SID, {}).hours).toEqual(first.hours);
 });
 
 it("skips synthetic responses, lines copied from another session and malformed lines", () => {
