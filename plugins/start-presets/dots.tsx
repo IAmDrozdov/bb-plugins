@@ -14,11 +14,6 @@ export const STATES: Record<ThreadState, { label: string; color: string; hint: s
 export const ORDER = Object.keys(STATES) as ThreadState[];
 
 export function Cluster({ state, count }: { state: ThreadState; count: number }) {
-  if (state === "waiting" || state === "failed") {
-    return <span aria-hidden data-start-presets-cluster={state} style={{ backgroundColor: STATES[state].color }}>
-      {state === "waiting" ? "?" : "!"}
-    </span>;
-  }
   const { width, radius, at } = clusterOf(count);
   return (
     <svg data-start-presets-cluster={state} viewBox={`0 0 ${width} 14`} width={width} height="14" fill={STATES[state].color} aria-hidden>
@@ -29,17 +24,14 @@ export function Cluster({ state, count }: { state: ThreadState; count: number })
   );
 }
 
-export function Dots({ activity, summary = false }: { activity: Activity; summary?: boolean }) {
+export function Dots({ activity }: { activity: Activity }) {
   const shown = ORDER.filter((state) => activity[state] > 0);
   if (shown.length === 0) return null;
   const label = shown.map((state) => `${STATES[state].label}: ${activity[state]}`).join(", ");
   return (
     <span data-start-presets-dots="" role="img" aria-label={label} title={label}>
       {shown.map((state) => (
-        <span key={state} data-start-presets-total="">
-          <Cluster state={state} count={1} />
-          {summary || activity[state] > 1 ? activity[state] : null}
-        </span>
+        <Cluster key={state} state={state} count={activity[state]} />
       ))}
     </span>
   );
@@ -55,7 +47,7 @@ export function GroupActivity({ activity, threads }: { activity: Activity; threa
       <DropdownMenuTrigger asChild>
         <button type="button" data-start-presets-summary="" aria-label={title} title={title}
           onClick={event => event.stopPropagation()} onPointerDown={event => event.stopPropagation()}>
-          <Dots activity={activity} summary />
+          <Dots activity={activity} />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" mobileTitle="Чаты" className="max-h-[65dvh] w-72 max-w-[90vw] overflow-y-auto">

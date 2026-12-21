@@ -55,7 +55,7 @@ export function Legend() {
         <Section
           title="Состояние чатов"
           rows={ORDER.map((state) => [<Cluster state={state} count={1} />, STATES[state].hint] as const)}
-          note="Нажмите на счётчики группы, чтобы выбрать чат. Свёрнутые дочерние тоже учтены."
+          note="Одна точка = один чат, свёрнутые дочерние тоже считаются. Нажмите на точки группы, чтобы выбрать чат."
         />
         <Section
           title="Ветка: отдельный ворктри"

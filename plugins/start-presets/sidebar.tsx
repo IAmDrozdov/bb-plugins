@@ -35,12 +35,9 @@ const CSS = `
 [data-sidebar="group-label"] [data-start-presets-dots] { margin-left: 4px; }
 ${ROW} [data-start-presets-dots] { margin-left: 6px; }
 [data-start-presets-cluster] { flex-shrink: 0; }
-span[data-start-presets-cluster] { display:inline-grid; place-items:center; width:12px; height:12px; border-radius:50%; font:bold 10px/1 system-ui; color:#fff; }
-[data-start-presets-total] { display:inline-flex; align-items:center; gap:3px; font-size:11px; font-weight:550; font-variant-numeric:tabular-nums; color:var(--foreground); }
 [data-start-presets-summary] { display:inline-flex; flex-shrink:0; align-items:center; min-height:26px; border-radius:6px; cursor:pointer; padding-right:4px; }
 [data-start-presets-summary]:is(:hover,:focus-visible,[aria-expanded=true]) { background:var(--sidebar-accent); }
-[data-start-presets-summary] [data-start-presets-dots] { gap:5px; margin-left:2px; }
-[data-start-presets-summary] [data-start-presets-total] { gap:2px; }
+[data-start-presets-summary] [data-start-presets-dots] { margin-left:2px; }
 @media (pointer:fine) {
   [data-sidebar="group-label"] > span:first-child:has([data-start-presets-summary]) > button[aria-expanded] { width:20px; }
 }
