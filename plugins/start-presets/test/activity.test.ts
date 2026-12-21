@@ -37,6 +37,7 @@ test("counts working, waiting, done and failed threads per project", () => {
 });
 
 test("counts a thread under the header it is listed under", () => {
+  const members = new Map<string, ActivityThread[]>();
   const counts = countActivity(
     [
       thread({ isUnread: true, isHidden: true }),
@@ -49,7 +50,10 @@ test("counts a thread under the header it is listed under", () => {
       thread({ projectId: "a", parentThreadId: "gone", isUnread: true }),
     ],
     new Set(["personal"]),
+    members,
   );
+  for (const [key, count] of counts) assert.equal(members.get(key)?.length, Object.values(count).reduce((a,b) => a+b));
+  assert.equal(members.get("project:b")?.[0]?.parentThreadId, "root");
   assert.deepEqual(Object.fromEntries(counts), {
     threads: { working: 0, waiting: 0, done: 1, failed: 0 },
     pinned: { working: 1, waiting: 0, done: 1, failed: 0 },

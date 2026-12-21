@@ -320,6 +320,24 @@ it("shows why the standup failed and repeats it", async () => {
   await waitFor(() => expect(calls("standup_run")).toHaveLength(1));
 });
 
+it("allows cancelling a removal before the server sees it", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { slot, calls } = await render({ todos: [todo("t1", "купить хлеб", { day: TODAY })] });
+  const remove = async () => {
+    const trigger = await slot.findByRole("button", { name: "Действия: купить хлеб" });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
+    fireEvent.click(trigger);
+    fireEvent.click(await slot.findByRole("menuitem", { name: "Удалить" }));
+  };
+  await remove();
+  fireEvent.click(await slot.findByRole("button", { name: "Отменить" }));
+  await act(async () => vi.advanceTimersByTimeAsync(6500));
+  expect(calls("todos_remove")).toHaveLength(0);
+  await remove();
+  await act(async () => vi.advanceTimersByTimeAsync(6500));
+  expect(calls("todos_remove").map(call => call.input)).toEqual([{ id: "t1" }]);
+});
+
 it("adds a todo and marks one carried over from an earlier day", async () => {
   const { slot, calls } = await render({ todos: [todo("t1", "дописать отчёт", { day: "2026-12-11" })] });
 
@@ -453,6 +471,7 @@ it("lists pull requests as links with their state, and refreshes on demand", asy
   expect(link?.getAttribute("href")).toBe(pullRequest.url);
   slot.getByText(/^mono #41 → main · /);
   slot.getByRole("img", { name: "Черновик" });
+  fireEvent.click(slot.getByRole("button", { name: "Статусы mono #41 · CI упал" }));
   expect(slot.getByRole("link", { name: "Нужны правки: mono #41" }).getAttribute("href")).toBe(pullRequest.url);
   slot.getByText(/^1 открыто · обновлено в /);
   expect(calls("prs_list")[0]?.input).toEqual({ refresh: false });
@@ -638,6 +657,7 @@ const navigations = (slot: Awaited<ReturnType<typeof render>>["slot"]) => JSON.s
 it("offers a repair only for a broken pull request, starts it and leads to its thread", async () => {
   const { slot, calls } = await render({ prs: oneBroken });
 
+  fireEvent.click(await slot.findByRole("button", { name: /^Статусы mono #41/ }));
   const button = await slot.findByRole("button", { name: "Починить CI: mono #41, в проекте «Acme web»" });
   expect(slot.getAllByRole("button", { name: /^Починить/ })).toHaveLength(1);
   // The project is named before the click, and the button is not part of the link to GitHub.
@@ -662,6 +682,7 @@ it("does not lead to the thread before while a new repair is starting", async ()
     startFix: () => new Promise((resolve) => (answer = resolve)),
   });
 
+  fireEvent.click(await slot.findByRole("button", { name: /^Статусы mono #41/ }));
   fireEvent.click(await slot.findByRole("button", { name: /^Починить CI: mono #41/ }));
 
   const working = await slot.findByRole("button", { name: "Чинится: mono #41" });
@@ -674,8 +695,10 @@ it("leads from a healthy status to GitHub, and from a broken one to its repair",
     prs: { ...oneBroken, prs: [{ ...pullRequest, checks: "passing", conflicts: true }, { ...healthy, checks: "pending" }] },
   });
 
+  fireEvent.click(await slot.findByRole("button", { name: /^Статусы mono #41/ }));
   const conflict = await slot.findByRole("button", { name: "Починить конфликт: mono #41, в проекте «Acme web»" });
   expect(conflict.parentElement?.getAttribute("title")).toMatch(/^Конфликт с main\. /);
+  fireEvent.click(slot.getByRole("button", { name: /^Статусы docs #7/ }));
   const href = (name: string) => slot.getByRole("link", { name }).getAttribute("href");
   expect(href("CI прошёл: mono #41")).toBe(`${pullRequest.url}/checks`);
   expect(href("CI идёт: docs #7")).toBe(`${healthy.url}/checks`);
@@ -688,9 +711,12 @@ it("leads from a healthy status to GitHub, and from a broken one to its repair",
   expect(href("Конфликт с main: mono #41")).toBe(pullRequest.url);
 });
 
-it("offers the repair on both icons when the checks fail and there is a conflict", async () => {
+it("shows the conflict first and offers both repairs after opening when the checks fail and there is a conflict", async () => {
   const { slot } = await render({ prs: { ...oneBroken, prs: [{ ...pullRequest, conflicts: true }] } });
 
+  const summary = await slot.findByRole("button", { name: "Статусы mono #41 · Конфликт с main" });
+  expect(summary.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(summary);
   await slot.findByRole("button", { name: /^Починить CI: mono #41/ });
   slot.getByRole("button", { name: /^Починить конфликт: mono #41/ });
 });
@@ -702,6 +728,7 @@ it("starts one repair for a double click", async () => {
     startFix: () => new Promise((resolve) => (answer = resolve)),
   });
 
+  fireEvent.click(await slot.findByRole("button", { name: /^Статусы mono #41/ }));
   const button = await slot.findByRole("button", { name: "Починить CI: mono #41, в проекте «Acme web»" });
   fireEvent.click(button);
   fireEvent.click(button);
@@ -718,6 +745,7 @@ it("says why a repair did not start and offers it again", async () => {
     startFix: () => Promise.reject(new Error("Для acme/mono нет проекта bb.")),
   });
 
+  fireEvent.click(await slot.findByRole("button", { name: /^Статусы mono #41/ }));
   fireEvent.click(await slot.findByRole("button", { name: "Починить CI: mono #41, в проекте «Acme web»" }));
 
   await slot.findByText("Не удалось начать починку: Для acme/mono нет проекта bb.");
@@ -749,6 +777,7 @@ it("keeps the way to an ended repair, and offers another one while the pull requ
     },
   });
 
+  fireEvent.click(await slot.findByRole("button", { name: /^Статусы mono #41/ }));
   await slot.findByRole("button", { name: "Тред починки, остановился с ошибкой: mono #41" });
   slot.getByRole("button", { name: "Починить CI: mono #41, в проекте «Acme web»" });
   slot.getByRole("button", { name: "Тред починки: docs #7" });

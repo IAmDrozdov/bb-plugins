@@ -87,6 +87,7 @@ function TargetRow({ target, engineError }: { target: Target; engineError: strin
       })),
   });
   const remove = useRpcMutation({ contract: rpcContract, method: "target_remove" });
+  const [expanded, setExpanded] = useState(false);
   const [removing, setRemoving] = useState(false);
   const save = (next: { enabled?: boolean; checks?: CheckId[] }) => void update.mutate({ id: target.id, ...next }).catch(() => {});
   const offered = CHECKS.filter((check) => check !== "server" || target.serverCapable || target.checks.includes("server"));
@@ -102,13 +103,16 @@ function TargetRow({ target, engineError }: { target: Target; engineError: strin
           </p>
           <p className="break-all font-mono text-xs leading-5 text-muted-foreground">{formatHomePathForDisplay(target.path)}</p>
         </div>
-        <Button type="button" variant="ghost" size="icon" aria-label={`Убрать «${target.name}» из списка`} className="size-8 text-muted-foreground pointer-coarse:size-11" onClick={() => setRemoving(true)}>
-          <Icon name="Trash2" aria-hidden className="size-4" />
-        </Button>
         <Switch size="default" aria-label={`Проверять «${target.name}»`} checked={target.enabled} onCheckedChange={(enabled) => save({ enabled })} />
       </div>
-      <AnimatedHeight collapsed={!target.enabled}>
-        <div role="group" aria-label={`Что проверять в «${target.name}»`} className="flex flex-wrap gap-2 pt-3">
+      <button type="button" aria-expanded={expanded} aria-label={`Проверки «${target.name}»`} onClick={() => setExpanded(!expanded)}
+        className={cn("flex w-full items-center gap-2 rounded-md py-2 text-sm text-muted-foreground hover:text-foreground pointer-coarse:min-h-11", FOCUS)}>
+        Проверки
+        <span className="ml-auto tabular-nums">{target.checks.length} из {offered.length}</span>
+        <Icon name="ChevronRight" aria-hidden className={cn("size-3.5 transition-transform", MOTION, expanded && "rotate-90")} />
+      </button>
+      <AnimatedHeight collapsed={!expanded}>
+        <div role="group" aria-label={`Что проверять в «${target.name}»`} className="divide-y divide-border/60 border-t border-border/60">
           {offered.map((check) => {
             const on = target.checks.includes(check);
             const only = on && target.checks.length === 1;
@@ -117,21 +121,25 @@ function TargetRow({ target, engineError }: { target: Target; engineError: strin
                 key={check}
                 type="button"
                 aria-pressed={on}
-                disabled={only}
+                disabled={!target.enabled || only || update.isPending}
                 title={only ? "Нужна хотя бы одна проверка" : CHECK_NAMES[check].text}
                 onClick={() => save({ checks: on ? target.checks.filter((each) => each !== check) : [...target.checks, check] })}
                 className={cn(
-                  "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-[13px] leading-5 transition-colors disabled:cursor-default pointer-coarse:min-h-10 pointer-coarse:px-4",
-                  FOCUS,
-                  MOTION,
-                  on ? "border-transparent bg-timeline-accent/12 font-medium text-timeline-accent" : "border-border text-muted-foreground hover:bg-state-hover",
+                  "flex w-full cursor-pointer items-center justify-between gap-2 py-2 text-sm disabled:cursor-default pointer-coarse:min-h-11",
+                  FOCUS, !target.enabled && "opacity-60",
                 )}
               >
-                <Icon name={on ? "Check" : "Plus"} aria-hidden className="size-3.5" />
                 {CHECK_NAMES[check].title}
+                {on && <Icon name="Check" aria-hidden className="size-4 text-timeline-accent" />}
               </button>
             );
           })}
+          <div className="pt-2">
+            <Button type="button" variant="ghost" size="sm" aria-label={`Убрать «${target.name}» из списка`}
+              className="text-destructive-text pointer-coarse:min-h-11" onClick={() => setRemoving(true)}>
+              <Icon name="Trash2" aria-hidden className="size-4" />Убрать из списка…
+            </Button>
+          </div>
         </div>
       </AnimatedHeight>
       {error === null ? null : <Problem className="pt-2">{message(error)}</Problem>}

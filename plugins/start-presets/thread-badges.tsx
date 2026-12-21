@@ -18,7 +18,8 @@ export const PR: Record<PrState, { label: string; color: string }> = {
 };
 export const WORKTREE = {
   clean: { label: "ворктри без локальных изменений", color: "#8b8b8b" },
-  changed: { label: "ворктри с локальными изменениями", color: "#f97316" },
+  changed: { label: "ворктри с локальными изменениями", color: "var(--muted-foreground)" },
+  unpushed: { label: "есть неотправленные коммиты", color: "var(--muted-foreground)" },
 };
 
 /** Git facts by thread id; read again when a thread changes state and every half a minute. */
@@ -65,6 +66,11 @@ export function useChatGit(threads: readonly PluginSidebarThread[]): Record<stri
 }
 
 export const BRANCH = "M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 9a9 9 0 0 1-9 9";
+export const WORKTREE_ICON = {
+  clean: BRANCH,
+  changed: "M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4",
+  unpushed: "M12 20V4m-7 7 7-7 7 7",
+};
 export const PULL = "M18 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM13 6h3a2 2 0 0 1 2 2v7M6 9v12";
 
 export function Glyph({ path, label, color }: { path: string; label: string; color: string }) {
@@ -88,7 +94,7 @@ export function ThreadBadges({ row, project, git }: Props) {
   return (
     <Inside parent={row} at="end">
       <span data-start-presets-badges="">
-        {worktree === null ? null : <Glyph path={BRANCH} {...WORKTREE[worktree]} />}
+        {worktree === null ? null : <Glyph path={WORKTREE_ICON[worktree]} {...WORKTREE[worktree]} />}
         {prs.slice(0, MAX_PRS).map((state, index) => (
           <Glyph key={index} path={PULL} {...PR[state]} />
         ))}

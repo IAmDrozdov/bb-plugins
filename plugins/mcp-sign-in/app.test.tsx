@@ -55,6 +55,7 @@ it("puts the button right after the title and never toggles the row", async () =
   const button = await within(row).findByRole("button", {
     name: "Sign in to tracker",
   });
+  expect(button.textContent).toContain("Sign in with browser");
   expect(title.contains(button)).toBe(false);
   expect(title.nextElementSibling!.contains(button)).toBe(true);
   fireEvent.click(button);

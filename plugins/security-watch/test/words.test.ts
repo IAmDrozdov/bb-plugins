@@ -37,7 +37,8 @@ it("gives the reason of a failed run as a sentence", () => {
 it("says what a fix became, and asks for a look while it is not settled", () => {
   const danger = run({ verdict: "danger", headline: "Готовлю исправление: lib." });
   const say = (status: string, rest: Partial<FixSummary> = {}) => rowText(danger, [fix(status, rest)]);
-  expect(say("awaiting-approval")).toMatchObject({ title: "Нужно твоё решение", line: "lib 1 → 2 ждёт твоего ответа.", tone: "warn", attention: true });
+  expect(rowText(danger, [fix("awaiting-approval")], true).line).toBe("");
+  expect(say("awaiting-approval")).toMatchObject({ title: "Нужно твоё решение", line: "lib 1 → 2.", tone: "warn", attention: true });
   expect(say("running", { steps: [{ id: "deploy", group: "cicd", title: "Выкатка", status: "running" }] })).toMatchObject({ title: "Исправление в пути", line: "lib 1 → 2: Выкатка…", attention: true });
   expect(say("running", { stalled: true })).toMatchObject({ title: "Исправление остановилось", tone: "bad", attention: true });
   expect(say("rolled-back", { failure: "Нет ответа." })).toMatchObject({ title: "Исправление откатили", line: "lib 1 → 2. Нет ответа.", attention: true });
@@ -54,7 +55,7 @@ it("says what a fix became, and asks for a look while it is not settled", () => 
 it("stays red while a dangerous finding has no fix, whatever became of the others", () => {
   const danger = (rest: Partial<RunSummary>) => run({ verdict: "danger", headline: "Готовлю исправление: lib.", ...rest });
   expect(rowText(danger({ fixIds: ["f"], unfixed: ["core"] }), [fix("done")])).toMatchObject({ title: "Есть опасная находка", tone: "bad", attention: true, line: "lib 1 → 2: выкачено. Без исправления: core." });
-  expect(rowText(danger({ unfixed: ["a", "b", "c", "d", "e"] }), [fix("awaiting-approval")]).line).toBe("lib 1 → 2 ждёт твоего ответа. Без исправления: a, b, c и ещё 2.");
+  expect(rowText(danger({ unfixed: ["a", "b", "c", "d", "e"] }), [fix("awaiting-approval")]).line).toBe("lib 1 → 2. Без исправления: a, b, c и ещё 2.");
   // A fix of the run whose record is gone is not a fix that worked.
   expect(rowText(danger({ fixIds: ["f", "lost"] }), [fix("done")]).tone).toBe("bad");
   expect(rowText(danger({ fixIds: ["f"] }), [fix("done")]).tone).toBe("good");

@@ -1,10 +1,10 @@
 # Wide HTML previews & narration
 
 Click **Expand** on an HTML preview to fill the whole window, over the sidebar
-and the chat. Click **Collapse** to return. Esc does the same while focus is outside the preview:
+and the chat. Click **Back to chat** to return. Esc does the same while focus is outside the preview:
 bb's preview frame does not forward keys.
 
-Click **Озвучить** to start a visible child thread for the selected report.
+Open **•••** and click **Narrate** (or **Озвучить** on a Russian report toolbar) to start a visible child thread for the selected report.
 The child runs on the same agent as the thread it starts from (Sonnet under
 Claude Code, the provider's default model under Codex or any other agent) and
 adapts the report into a spoken script. The Mac running bb
@@ -27,7 +27,7 @@ The report may hold text from anywhere, so the child never gets full access: it 
 
 ## Saved reports
 
-Click **Save for later** beside an HTML preview, then open the thread's **Saved**
+Click **Save** (or **Сохранить**) beside an HTML preview, then open the thread's **Saved**
 tab in the right sidebar. Pick a report to render the selected version. The
 version picker keeps previous captures of the same file. Saving the same
 displayed version twice keeps one copy. If the file changed on disk, reload

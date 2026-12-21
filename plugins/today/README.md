@@ -11,7 +11,9 @@ A page in bb's navigation, titled «Dashboard», with six blocks for the working
 | Токены и лимиты | Tokens and the share of the weekly limit spent per day over 14 days, each day split by session; a click on a day opens its sessions as bars. «Календарь» shows a year of days as squares, see "The calendar". | Claude Code and Codex logs on the primary host, read only on the block's «Обновить». See "How token usage is counted". |
 | Диск | Who takes the disk: worktrees, Docker, package caches and the agents' session data, each split into «безопасно», «спросить», «не трогаем» and «защищено», with the reason for every item. «Почистить…» lists what may go before anything is deleted. | A read-only scan on the primary host, run only on «Обновить». See "What the disk cleanup may delete". |
 
-The navigation icon carries a badge with the number of open todos.
+The navigation icon carries a badge with the number of open todos. Select «Новая задача» to type in place.
+The row menu offers «Удалить». The row keeps «Отменить» for six seconds before sending the removal.
+Leaving the list during this interval cancels the pending removal.
 
 The «Репозитории» dropdown in the PR block lists every repository with an open PR; the eye beside
 a repository shows or hides its PRs. Hidden repositories are kept in the plugin's storage (key
@@ -133,18 +135,10 @@ on a day opens its sessions in «По дням».
 
 ## How a repair works
 
-A PR's state is drawn with GitHub's own icons (`octicon.tsx`), in columns that stay in line:
-
-| Where | Icons |
-|---|---|
-| Before the title | Open (green) or draft (grey, dashed) |
-| Conflict | The amber merge icon; nothing without a conflict |
-| Checks | ✓ passed, ✕ failed, amber dot running |
-| Review | Eye: waits for review; red diff: changes requested; thumb: approved |
-
-An icon opens into its label on hover or keyboard focus, and a click on it leads to GitHub. The merge
-icon and the ✕ open into «Починить конфликт» and «Починить CI» instead (without a pointer that
-hovers, these two labels are always there), and a click on either one
+The icon before the title distinguishes open and draft PRs. The button at the other end shows the
+first applicable status in priority order, from conflicts and failing checks through requested changes,
+pending checks, review and passing checks. Expand it for all statuses. Ordinary links open GitHub.
+Selecting «Починить конфликт» or «Починить CI» there
 starts a visible agent thread in the bb project of the PR's repository. The row then shows a spinner,
 «Ждёт ответа» or the way to the ended thread, and offers another repair while the PR is still broken.
 

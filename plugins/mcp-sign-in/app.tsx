@@ -192,18 +192,19 @@ function ThreadSignIns({
           <>
             <Icon
               name="Spinner"
-              className="size-3 animate-spin text-muted-foreground"
+              className="size-3 animate-spin motion-reduce:animate-none text-muted-foreground"
             />
             {url === null ? (
               <span className="text-muted-foreground">Opening browser…</span>
             ) : (
               <a
+                aria-label="Finish in your browser"
                 href={url}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center pointer-coarse:min-h-11 text-muted-foreground underline underline-offset-2 hover:text-foreground"
               >
-                Finish in your browser
+                Waiting for browser sign-in <Icon name="ArrowUpRight" aria-hidden className="size-3" />
               </a>
             )}
             <Button
@@ -218,12 +219,14 @@ function ThreadSignIns({
         ) : (
           <>
             <Button
+              variant="ghost"
               size="sm"
-              className="h-5 rounded px-2 pointer-coarse:h-11 pointer-coarse:px-3"
+              className="h-6 shrink-0 gap-1 rounded-md px-1.5 font-medium text-file-accent pointer-coarse:h-11 pointer-coarse:px-3"
               aria-label={`${error === null ? "Sign in" : "Try again to sign in"} to ${server}`}
               onClick={() => run("signIn", server)}
             >
-              {error === null ? "Sign in" : "Try again"}
+              {error === null ? "Sign in with browser" : "Try again"}
+              <Icon name="ArrowUpRight" aria-hidden className="size-3.5" />
             </Button>
             {error === null ? null : (
               <span

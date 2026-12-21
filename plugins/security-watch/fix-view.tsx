@@ -144,7 +144,7 @@ function DiffBody({ id }: { id: string }) {
   );
 }
 
-/** «Выкатить» asks once more; «Не надо» does not: nothing changes on the server. */
+/** «Выкатить» asks once more; «Отклонить правку» does not: nothing changes on the server. */
 function Decision({ fix }: { fix: FixDetail }) {
   const approve = useRpcMutation({ contract: rpcContract, method: "fix_approve" });
   const reject = useRpcMutation({ contract: rpcContract, method: "fix_reject" });
@@ -171,21 +171,21 @@ function Decision({ fix }: { fix: FixDetail }) {
   return (
     <div className="px-3 py-2.5">
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" disabled={pending} className="flex-1 pointer-coarse:h-11 @2xl:flex-none" onClick={() => {
+        <Button type="button" disabled={pending} className="min-w-fit flex-1 pointer-coarse:h-11 @2xl:flex-none" onClick={() => {
             setSeen(fix.updatedAt);
             setAsking(true);
           }}>
           {approve.isPending ? "Отправляю…" : "Выкатить"}
         </Button>
-        <Button type="button" variant="outline" disabled={pending} className="flex-1 pointer-coarse:h-11 @2xl:flex-none" onClick={() => send(() => reject.mutate({ id: fix.id }))}>
-          Не надо
+        <Button type="button" variant="outline" disabled={pending} className="min-w-fit flex-1 pointer-coarse:h-11 @2xl:flex-none" onClick={() => send(() => reject.mutate({ id: fix.id }))}>
+          Отклонить правку
         </Button>
       </div>
       {error === null ? null : <Problem className="pt-2">{message(error)}</Problem>}
       <Confirm
         open={asking}
         title={`Выкатить ${fix.title}?`}
-        text="Движок выкатит исправление на живой сервер и проверит, что всё работает. Ход виден здесь."
+        text={`Движок выкатит исправление на живой сервер${fix.target ? " (" + fix.target + ")" : ""} и проверит, что всё работает. Ход виден здесь.`}
         action="Выкатить"
         onClose={() => setAsking(false)}
         onConfirm={() => {
@@ -259,10 +259,14 @@ function FixBody({ fix, guest }: { fix: FixDetail; guest: boolean }) {
       <div className="px-3 py-2.5">
         <div className="flex items-start gap-3">
           <h3 className="min-w-0 flex-1 break-words text-sm font-semibold leading-5">{fix.title || "Исправление"}</h3>
-          <FixPill fix={fix} />
+          {!waiting && <FixPill fix={fix} />}
         </div>
         {fix.why ? <p className="whitespace-pre-wrap break-words pt-1 text-sm leading-5 text-muted-foreground">{fix.why}</p> : null}
         <Changes fix={fix} />
+        {waiting && <p className="mt-2 text-sm font-medium [overflow-wrap:anywhere]">
+          <span className="font-normal text-muted-foreground">Куда выкатываем　</span>
+          {fix.target ? fix.target + " · " : ""}живой сервер
+        </p>}
         <p className="pt-1.5 text-xs leading-5 text-muted-foreground">
           {file === null ? null : <span className="break-all font-mono">{file}</span>}
           {created === null ? null : `${file === null ? "Началось" : " · началось"} ${when(created, now)}`}
@@ -272,7 +276,6 @@ function FixBody({ fix, guest }: { fix: FixDetail; guest: boolean }) {
         {guest ? <p className="text-xs leading-5 text-muted-foreground">{foundBy(fix, now)}</p> : null}
         {fix.stalled ? <Problem className="pt-1.5">{`Запись не меняется: последний раз ${ago(fix.updatedAt, now)}. Похоже, движок остановился.`}</Problem> : null}
       </div>
-      {!waiting ? null : fix.approval.decision === null ? <Decision fix={fix} /> : <p className="px-3 py-2.5 text-sm text-muted-foreground">Решение отправлено, жду движок.</p>}
       {waiting ? null : way}
       <Commit fix={fix} />
       <Gates gates={fix.gates} />
@@ -281,6 +284,7 @@ function FixBody({ fix, guest }: { fix: FixDetail; guest: boolean }) {
           <DiffBody id={fix.id} />
         </Unfold>
       ) : null}
+      {!waiting ? null : fix.approval.decision === null ? <Decision fix={fix} /> : <p className="px-3 py-2.5 text-sm text-muted-foreground">Решение отправлено, жду движок.</p>}
       {waiting && fix.steps.length > 0 ? (
         <Unfold title="Ход" summary={<Strip steps={fix.steps} />}>
           <div className="divide-y divide-border/60 border-t border-border/60">{way}</div>

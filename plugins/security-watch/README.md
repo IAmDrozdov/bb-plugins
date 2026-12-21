@@ -4,7 +4,10 @@ Shows security audits inside bb's own Automations page. There is no page of its 
 script as a bb automation, and this plugin replaces the plain text of each of its runs with a readable
 row. The interface is in Russian.
 
-A row is two lines: the verdict, and under it the proof that the run was real. A click opens the
+Each row starts with a verdict and a short summary. A pending decision shows the change,
+the deployment target, the checks and the available diff above «Выкатить» and «Отклонить правку».
+The rollout still requires confirmation. In settings, expand «Проверки» to choose individual checks
+or remove a folder from the list. A click opens the
 details: proof, a fix and its way to the server, what was checked, findings, news, sources, messages.
 The newest run that needs a look (it failed, found a danger, waits for a decision, has a fix on its way
 or is not proven) is open from the start. In the plugin's settings, under «Что проверять», you edit the list of folders and what happens with a

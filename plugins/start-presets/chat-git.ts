@@ -4,8 +4,8 @@ import { z } from "zod";
 import { indexTasks, prStateSchema, readPrState, readWorktree, type PrState } from "./git";
 
 export const chatGitSchema = z.object({
-  /** Null when the chat works in the project's own folder; "changed" also covers unpushed commits. */
-  worktree: z.enum(["clean", "changed"]).nullable(),
+  /** Null when the chat works in the project's own folder. */
+  worktree: z.enum(["clean", "changed", "unpushed"]).nullable(),
   prs: z.array(prStateSchema),
 });
 export type ChatGit = z.infer<typeof chatGitSchema>;
@@ -49,7 +49,7 @@ async function worktreeState(check: typeof readWorktree, paths: readonly string[
   if (states.length === 0) return null;
   // Commits of a merged branch look unpushed once GitHub deletes it.
   const unpushed = states.includes("unpushed") && !prs.includes("merged");
-  return states.includes("changed") || unpushed ? "changed" : "clean";
+  return states.includes("changed") ? "changed" : unpushed ? "unpushed" : "clean";
 }
 
 export function createChatGit(bb: BbPluginApi, runFolders: () => Promise<string[]>) {

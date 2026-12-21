@@ -15,7 +15,7 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { message, useLoad } from "./live";
 import { Octicon, type OcticonName } from "./octicon";
-import { Placeholder, Problem, Section } from "./section";
+import { Fold, Placeholder, Problem, Section } from "./section";
 import type { PrFix, PullRequest, PullRequests, rpcContract } from "./server";
 
 /** How often a list with a repair under way is re-read: an answered prompt sends no signal. */
@@ -142,6 +142,7 @@ function StatusCell({
   if (status.repair !== undefined && onRepair !== null)
     return (
       <IconAction
+        showLabel
         label={status.repair.label}
         name={`${status.repair.label}: ${name}${project === null ? "" : `, в проекте «${project}»`}`}
         hint={`${status.label}${project === null ? "" : `. Тред починки откроется в проекте «${project}»`}`}
@@ -157,7 +158,7 @@ function StatusCell({
       aria-label={`${status.label}: ${name}`}
       className="group flex h-8 min-w-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2 text-xs font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
     >
-      <HoverLabel className="text-muted-foreground [@media(hover:none)]:inline">{status.label}</HoverLabel>
+      <span className="text-muted-foreground">{status.label}</span>
       <Octicon name={status.icon} className={status.color} />
     </UrlLink>
   );
@@ -227,11 +228,18 @@ function PullRequestRow({
   starting: boolean;
   onStart: () => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const repairing = starting || fix?.state === "working" || fix?.state === "waiting";
   const cell = { pr, project, onRepair: repairing ? null : onStart };
+  const checks = CHECKS[pr.checks];
+  const review = REVIEW[pr.review];
+  const conflict = pr.conflicts ? conflictWith(pr.base) : null;
+  const primary = conflict ?? (pr.checks === "failing" ? checks
+    : pr.review === "changes-requested" ? review
+    : pr.checks === "pending" ? checks : review ?? checks);
   const state = pr.draft ? "Черновик" : "Открыт";
   return (
-    <li className="today-pr flex items-center pr-4 hover:bg-state-hover">
+    <li className="today-pr flex flex-wrap items-center pr-4 hover:bg-state-hover">
       <UrlLink
         href={pr.url}
         className="flex min-w-0 flex-1 items-center gap-4 py-3.5 pl-6 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
@@ -250,9 +258,24 @@ function PullRequestRow({
         </span>
       </UrlLink>
       <RepairThread name={prName(pr)} fix={fix} starting={starting} />
-      {pr.conflicts ? <StatusCell status={conflictWith(pr.base)} {...cell} /> : null}
-      <StatusCell status={CHECKS[pr.checks]} {...cell} />
-      <StatusCell status={REVIEW[pr.review]} {...cell} />
+      {primary && <>
+        <Button type="button" variant="ghost" size="sm" aria-expanded={expanded}
+          aria-label={`Статусы ${prName(pr)} · ${primary.label}`} onClick={() => setExpanded(!expanded)}
+          className="max-w-[45%] gap-1.5 text-xs">
+          <Octicon name={primary.icon} className={primary.color} />
+          <span className="truncate">{primary.label}</span>
+          <Icon name={expanded ? "ChevronUp" : "ChevronDown"} className="size-3 text-muted-foreground" />
+        </Button>
+        <div className="today-pr-details">
+          <Fold open={expanded}>
+            <div className="flex flex-wrap justify-end gap-1 pb-2">
+              {conflict && <StatusCell status={conflict} {...cell} />}
+              {checks && <StatusCell status={checks} {...cell} />}
+              {review && <StatusCell status={review} {...cell} />}
+            </div>
+          </Fold>
+        </div>
+      </>}
     </li>
   );
 }

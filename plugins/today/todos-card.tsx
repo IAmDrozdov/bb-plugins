@@ -1,8 +1,9 @@
 // The todo list of one day, with arrows to the days before.
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import type { FormEvent } from "react";
 import { useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
@@ -38,10 +39,34 @@ function TodoRow({
   onRemove: () => void;
 }) {
   const finished = todo.doneDay === day;
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [pending, setPending] = useState(false);
+  useEffect(() => () => {
+    if (timer.current !== null) clearTimeout(timer.current);
+  }, []);
+  const schedule = () => {
+    if (timer.current !== null) return;
+    setPending(true);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      setPending(false);
+      onRemove();
+    }, 6000);
+  };
+  if (pending) return (
+    <li className="flex items-center justify-between gap-2 py-2 text-sm" role="status">
+      <span className="truncate text-muted-foreground">Удаляем «{todo.title}»…</span>
+      <Button variant="ghost" size="sm" onClick={() => {
+        if (timer.current !== null) clearTimeout(timer.current);
+        timer.current = null;
+        setPending(false);
+      }}>Отменить</Button>
+    </li>
+  );
   return (
     <li className="today-task group flex items-start gap-3 py-3 text-sm leading-6">
       <Checkbox
-        className="mt-1"
+        className="mt-1 rounded-full"
         checked={finished}
         onCheckedChange={(checked) => onToggle(checked === true)}
         aria-label={finished ? `Вернуть в работу: ${todo.title}` : `Отметить сделанной: ${todo.title}`}
@@ -58,15 +83,18 @@ function TodoRow({
           с {dayLabel(todo.day)}
         </span>
       ) : null}
-      <Button
-        variant="ghost"
-        size="icon"
-        className="-my-0.5 size-7 shrink-0 text-muted-foreground opacity-60 hover:text-foreground group-hover:opacity-100"
-        aria-label={`Удалить: ${todo.title}`}
-        onClick={onRemove}
-      >
-        <Icon name="Trash2" className="size-4" />
-      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" className="today-more -my-0.5 size-7 shrink-0 text-muted-foreground" aria-label={`Действия: ${todo.title}`}>
+            <span aria-hidden className="text-xs tracking-wider">•••</span>
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" mobileTitle={todo.title}>
+          <DropdownMenuItem className="text-destructive" onSelect={schedule}>
+            <Icon name="Trash2" className="size-4" />Удалить
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </li>
   );
 }
@@ -170,17 +198,19 @@ export function TodosCard({ className }: { className?: string }) {
         </>
       }
     >
-      <form onSubmit={add} className="flex items-center gap-2">
-        <Input
-          className="h-10 min-w-0"
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          placeholder={past ? `Добавить за ${dayLabel(data.day)}` : "Новая задача"}
-          aria-label="Новая задача"
-          maxLength={200}
-        />
-        <Button type="submit" className="h-10" disabled={adding || title.trim() === ""}>
-          <Icon name="Plus" className="size-4" />
+      <form onSubmit={add} className="today-add flex items-center gap-2 rounded-lg text-file-accent">
+        <label className="flex min-w-0 flex-1 cursor-text items-center gap-2">
+          <Icon name="Plus" aria-hidden className="size-4 shrink-0" />
+          <Input
+            className="h-10 min-w-0 text-foreground" disabled={adding}
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder={past ? `Добавить за ${dayLabel(data.day)}` : "Новая задача"}
+            aria-label="Новая задача"
+            maxLength={200}
+          />
+        </label>
+        <Button type="submit" variant="ghost" className="h-10" disabled={adding || title.trim() === ""}>
           Добавить
         </Button>
       </form>
@@ -195,7 +225,7 @@ export function TodosCard({ className }: { className?: string }) {
         <ul className="divide-y divide-border">
           {[...open, ...finished].map((todo) => (
             <TodoRow
-              key={todo.id}
+              key={data.day + todo.id}
               todo={todo}
               day={data.day}
               onToggle={(next) => toggle(todo, next)}

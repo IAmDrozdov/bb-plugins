@@ -35,10 +35,10 @@ async function load() {
   return { app, action, item };
 }
 
-it("offers a plus on live threads only", async () => {
+it("offers a child action on live threads only", async () => {
   const { action, item } = await load();
-  expect(action).toMatchObject({ id: "create", icon: "Plus" });
-  expect(item()).toMatchObject({ label: "New subthread", icon: "Plus" });
+  expect(action).toMatchObject({ id: "create", icon: "CornerDownRight" });
+  expect(item()).toMatchObject({ label: "New subthread", icon: "CornerDownRight" });
   expect(item({ archivedAt: 1 })).toBeNull();
   expect(item({ isHidden: true })).toBeNull();
 });
@@ -70,5 +70,6 @@ it("leaves the environment to bb when the parent's is gone", async () => {
   const environment = { ...thread.environment, path: null };
   await act(async () => item({ environment })!.run({ requestRename() {} }));
   const composer = screen.getByTestId("bb-new-thread-composer-input").parentElement!;
+  expect(screen.getByText("Choose an environment below")).toBeTruthy();
   expect(composer.dataset.defaultEnvironment).toBe("");
 });

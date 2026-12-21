@@ -229,14 +229,14 @@ it("deploys a fix only after the second yes, and only once", async () => {
   fireEvent.click(yes);
   fireEvent.click(yes);
   await waitFor(() => expect(page.commands()).toEqual([["approve", id]]));
-  expect((await list.findByRole<HTMLButtonElement>("button", { name: "Не надо", hidden: true })).disabled).toBe(true);
+  expect((await list.findByRole<HTMLButtonElement>("button", { name: "Отклонить правку", hidden: true })).disabled).toBe(true);
   expect(list.queryByRole("alert")).toBeNull();
 });
 
 it("refuses a fix in one click and shows why the engine did not take it", async () => {
   const page = await render("waiting", { replies: { reject: new Error("нет") } });
   const list = within(page.list.container);
-  fireEvent.click(await list.findByRole("button", { name: "Не надо" }));
+  fireEvent.click(await list.findByRole("button", { name: "Отклонить правку" }));
   expect((await list.findByRole("alert")).textContent).not.toBe("");
   expect(page.commands()).toHaveLength(1);
   expect(list.getByRole<HTMLButtonElement>("button", { name: "Выкатить" }).disabled).toBe(false);

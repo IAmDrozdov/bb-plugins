@@ -5,7 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Textarea } from "@/components/ui/textarea";
 import { AtStart, useProjectRows } from "./project-rows";
 import { NOTE_MAX_LENGTH } from "./shared";
-import { useNotes } from "./use-notes";
+import { useNotes, type NotesState } from "./use-notes";
 
 // The button shows with bb's own row buttons: on hover, focus or an open menu; on a touch screen
 // an empty note shows only on an unfolded project.
@@ -39,11 +39,13 @@ const NoteButton = memo(function NoteButton({
   projectId,
   name,
   body,
+  status,
   onEdit,
   onClose,
 }: {
   name: string;
   body: string;
+  status: NotesState["status"][string];
   projectId: string;
   onEdit: (projectId: string, body: string) => void;
   onClose: () => void;
@@ -72,7 +74,7 @@ const NoteButton = memo(function NoteButton({
         align="start"
         sideOffset={8}
         collisionPadding={12}
-        className="w-80 p-3"
+        className="w-80 max-h-[85dvh] overflow-y-auto p-3"
         mobileTitle={`Заметка: ${name}`}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
@@ -83,7 +85,7 @@ const NoteButton = memo(function NoteButton({
       >
         <div className="mb-2 flex items-center justify-between gap-2">
           <p className="min-w-0 truncate text-sm font-medium" title={name}>{name}</p>
-          <button type="button" className="min-h-11 px-2 text-sm font-medium md:hidden" onClick={() => change(false)}>
+          <button type="button" className="min-h-11 px-2 text-sm font-medium text-file-accent md:hidden pointer-coarse:md:block" onClick={() => change(false)}>
             Готово
           </button>
         </div>
@@ -96,6 +98,13 @@ const NoteButton = memo(function NoteButton({
           aria-label={`Текст заметки: ${name}`}
           maxLength={NOTE_MAX_LENGTH}
         />
+        <div role="status" className="flex items-center justify-between gap-2 text-xs text-muted-foreground empty:hidden">
+          {status === "saving" && "Сохраняем…"}
+          {status === "failed" && <>
+            <span className="text-destructive">Не удалось сохранить</span>
+            <button type="button" className="min-h-8 px-1 text-file-accent pointer-coarse:min-h-11" onClick={onClose}>Повторить</button>
+          </>}
+        </div>
       </PopoverContent>
     </Popover>
   );
@@ -104,7 +113,7 @@ const NoteButton = memo(function NoteButton({
 function ProjectNotes() {
   const { projects } = useSidebarThreads();
   const rows = useProjectRows();
-  const { notes, edit, flush } = useNotes();
+  const { notes, edit, flush, status } = useNotes();
   if (notes === null) return null;
   return (
     <>
@@ -117,6 +126,7 @@ function ProjectNotes() {
               name={project.name}
               body={notes[project.id] ?? ""}
               projectId={project.id}
+              status={status[project.id]}
               onEdit={edit}
               onClose={flush}
             />

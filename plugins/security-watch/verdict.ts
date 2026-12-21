@@ -60,7 +60,7 @@ export function verdictOf(run: Judged, fixes: readonly JudgedFix[]): Verdict {
 
 const CLOSED = ["done", "rejected", "expired"];
 
-export function rowText(run: RunSummary, fixes: readonly FixSummary[]): RowText {
+export function rowText(run: RunSummary, fixes: readonly FixSummary[], expanded = false): RowText {
   const verdict = verdictOf(run, fixes);
   const say = (attention: boolean, ...parts: (string | null | undefined)[]): RowText => ({ ...verdict, attention, line: parts.filter(Boolean).join(" ") });
   if (run.state === "running") return say(fixes.some(isWaiting), run.current === "" ? "Готовлюсь к первой проверке…" : `${run.current}…`);
@@ -71,8 +71,8 @@ export function rowText(run: RunSummary, fixes: readonly FixSummary[]): RowText 
   const left = run.unfixed.length > 3 ? `${run.unfixed.slice(0, 3).join(", ")} и ещё ${run.unfixed.length - 3}` : run.unfixed.join(", ");
   const unfixed = left === "" ? "" : `Без исправления: ${left}.`;
   const waiting = fixes.filter(isWaiting);
-  if (waiting.length > 1) return say(true, `${plural(waiting.length, "исправление ждёт", "исправления ждут", "исправлений ждут")} твоего ответа.`, unfixed);
-  if (waiting.length === 1) return say(true, `${waiting[0]!.title} ждёт твоего ответа.`, unfixed);
+  if (waiting.length > 1) return say(true, `${plural(waiting.length, "исправление", "исправления", "исправлений")}.`, unfixed);
+  if (waiting.length === 1) return say(true, expanded ? "" : waiting[0]!.title.replace(/([^.!?])$/, "$1."), unfixed);
   const stalled = fixes.find((fix) => fix.stalled);
   if (stalled !== undefined) return say(true, `${stalled.title}: запись больше не меняется.`);
   const moving = fixes.find(isMoving);

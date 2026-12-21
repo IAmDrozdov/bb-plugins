@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { sendThroughComposer } from "@/lib/composer-send";
 import { cn } from "@/lib/utils";
 import {
+  selectionSummary,
   formatReply,
   initialState,
   isOptional,
@@ -75,8 +76,8 @@ const QuestionBlock = memo(function QuestionBlock({
   const freeTextOnly = question.options.length === 0;
   const row = (selected: boolean) =>
     cn(
-      "flex items-start gap-2.5 rounded-md border px-3 py-2 text-sm pointer-coarse:min-h-11 pointer-coarse:py-2.5",
-      selected ? "border-foreground/40 bg-secondary/60" : "border-border",
+      "flex items-start gap-2.5 px-3 py-2.5 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-ring pointer-coarse:min-h-11 pointer-coarse:py-2.5",
+      selected && "bg-secondary/50",
       locked ? "cursor-default" : "cursor-pointer hover:bg-secondary/40",
     );
   const pick = (id: string) => {
@@ -102,6 +103,7 @@ const QuestionBlock = memo(function QuestionBlock({
       {question.body === undefined ? null : (
         <Markdown content={question.body} className="text-sm text-muted-foreground" />
       )}
+      <div className={cn("overflow-hidden", !freeTextOnly && "divide-y divide-border rounded-xl border border-border")}>
       {question.options.map((option) => {
         const selected = answer.choices.includes(option.id);
         return (
@@ -112,13 +114,13 @@ const QuestionBlock = memo(function QuestionBlock({
               checked={selected}
               disabled={locked}
               onChange={() => pick(option.id)}
-              className="mt-0.5 size-4 pointer-coarse:size-5 shrink-0 accent-[var(--foreground)]"
+              className={question.multi ? "mt-0.5 size-4 pointer-coarse:size-5 shrink-0 accent-[var(--file-accent)]" : "sr-only"}
             />
             <span className="min-w-0 flex-1">
               <span className="font-medium">{option.id}.</span> <InlineText text={option.label} />
               {option.recommended === true ? (
-                <span className="ml-2 sm:whitespace-nowrap rounded bg-secondary px-1.5 py-0.5 text-[11px] text-muted-foreground">
-                  {t.recommended}
+                <span className="ml-2 text-xs text-muted-foreground">
+                  · {t.recommended}
                 </span>
               ) : null}
               {option.detail === undefined ? null : (
@@ -127,6 +129,7 @@ const QuestionBlock = memo(function QuestionBlock({
                 </span>
               )}
             </span>
+            {!question.multi && <span aria-hidden className="w-4 shrink-0 text-center font-semibold text-file-accent">{selected ? "✓" : null}</span>}
           </label>
         );
       })}
@@ -138,9 +141,10 @@ const QuestionBlock = memo(function QuestionBlock({
             checked={answer.otherSelected}
             disabled={locked}
             onChange={pickOther}
-            className="mt-0.5 size-4 pointer-coarse:size-5 shrink-0 accent-[var(--foreground)]"
+            className={question.multi ? "mt-0.5 size-4 pointer-coarse:size-5 shrink-0 accent-[var(--file-accent)]" : "sr-only"}
           />
-          <span className="font-medium">{t.other}</span>
+          <span className="flex-1 font-medium">{t.other}</span>
+          {!question.multi && answer.otherSelected && <span aria-hidden className="w-4 text-center font-semibold text-file-accent">✓</span>}
         </label>
       )}
       {answer.otherSelected ? (
@@ -150,9 +154,10 @@ const QuestionBlock = memo(function QuestionBlock({
           disabled={locked}
           placeholder={freeTextOnly ? t.answerPlaceholder : t.otherPlaceholder}
           onChange={(event) => onChange({ other: event.target.value })}
-          className={FIELD}
+          className={cn(FIELD, !freeTextOnly && "rounded-none border-0 focus-visible:ring-inset")}
         />
       ) : null}
+      </div>
       {noteOpen ? (
         <textarea
           rows={2}
@@ -247,6 +252,7 @@ function QuestionsForm({ set, storageKey, threadId }: { set: QuestionSet; storag
       },
     }));
   }, [change, set]);
+  const summary = selectionSummary(set, state, t.other);
   const locked = state.submittedAt !== null || busy;
 
   const submit = async () => {
@@ -332,7 +338,9 @@ function QuestionsForm({ set, storageKey, threadId }: { set: QuestionSet; storag
             {error}
           </p>
         )}
-        <div className="flex flex-wrap items-center gap-3">
+      </div>
+      <div className="sticky bottom-0 mt-2 flex items-center justify-end gap-3 bg-card py-1 max-sm:pb-[max(4px,env(safe-area-inset-bottom))]">
+          <span className="line-clamp-2 min-w-0 flex-1 text-xs text-muted-foreground" title={summary}>{summary}</span>
           {state.submittedAt === null ? (
             <Button type="button" size="sm" disabled={busy} onClick={submit}>
               {busy ? t.sending : t.send}
@@ -352,7 +360,6 @@ function QuestionsForm({ set, storageKey, threadId }: { set: QuestionSet; storag
               </Button>
             </>
           )}
-        </div>
       </div>
     </Shell>
   );

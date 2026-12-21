@@ -1,5 +1,5 @@
 // A command as a picture: the files that go in, its steps, the files and output that come out, and the text of the chosen ones.
-import { experimental_FileLink as FileLink, experimental_SourceCode as SourceCode } from "@get-bb/plugin-sdk/app";
+import { experimental_copyToClipboard, experimental_FileLink as FileLink, experimental_SourceCode as SourceCode } from "@get-bb/plugin-sdk/app";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { cn } from "@/lib/utils";
 import { boardOf, emptyOutput, isLeftRunning, LIVE_MS, outputNote, pickOutput, pickSource, sourceNote, wantMode, type Board, type Edge, type NodeKey, type Note, type OutputPick, type OutputRead, type SourcePick } from "./flow-model";
@@ -125,6 +125,7 @@ export function FlowView(props: FlowViewProps) {
   const wide = width >= WIDE_PX;
   const content = useRef<HTMLDivElement>(null);
   const boardHeight = useSize(content, width > 0).height;
+  const [diagram, setDiagram] = useState(false);
   const [unfolded, setUnfolded] = useState(false);
   const limit = Math.max(120, Math.round(height * BOARD_SHARE));
   const overflows = boardHeight > limit + BOARD_SLACK_PX;
@@ -137,6 +138,9 @@ export function FlowView(props: FlowViewProps) {
     setOutput(pick);
     setNarrowSide("output");
   };
+  const sourceId = picks.source.kind === "file" ? picks.source.file : null;
+  const sourceLabel = sourceId === null ? "Команда" :
+    flow.steps.some(step => step.scripts.includes(sourceId)) ? "Скрипт" : "Вход";
   const sourcePane = <SourcePane key="source" {...props} />;
   const outputPane = <OutputPane key="output" {...props} />;
   return (
@@ -145,12 +149,20 @@ export function FlowView(props: FlowViewProps) {
       {width === 0 ? null : (
         <>
           <div className="relative shrink-0">
-            <AnimatedHeight limit={overflows ? (unfolded ? Math.round(height * UNFOLDED_SHARE) : limit) : undefined} scroll className="rounded-xl border border-border bg-muted/30">
+            {!wide && (
+              <button type="button" className={cn("flex w-full items-center gap-2 rounded-md py-1 text-xs text-muted-foreground hover:text-foreground pointer-coarse:min-h-11", focusRing)}
+                aria-expanded={diagram} onClick={() => setDiagram(!diagram)}>
+                <span aria-hidden>{diagram ? "⌄" : "›"}</span>Схема команды
+                <span className="ml-auto tabular-nums">Файлов · {board.sources.length + board.outputs.length}</span>
+              </button>
+            )}
+            <AnimatedHeight collapsed={!wide && !diagram} limit={wide ? (overflows ? (unfolded ? Math.round(height * UNFOLDED_SHARE) : limit) : undefined) : limit}
+              scroll className="rounded-xl bg-muted/30">
               <div ref={content}>
                 <BoardView {...props} wide={wide} active={wide ? null : narrowSide} onSource={pickSourceNode} onOutput={pickOutputNode} />
               </div>
             </AnimatedHeight>
-            {overflows ? (
+            {wide && overflows ? (
               <button
                 type="button"
                 aria-expanded={unfolded}
@@ -172,10 +184,11 @@ export function FlowView(props: FlowViewProps) {
                 value={narrowSide}
                 onChange={setNarrowSide}
                 options={[
-                  { value: "source", label: picks.source.kind === "command" ? "Команда" : flow.files[picks.source.file]!.label },
-                  { value: "output", label: picks.output.kind === "terminal" ? "Вывод задачи" : flow.files[picks.output.file]!.label },
+                  { value: "output", label: "Вывод" },
+                  { value: "source", label: sourceLabel },
                 ]}
               />
+              <PickFile board={board} side={narrowSide} picks={picks} source={setSource} output={setOutput} />
               {narrowSide === "source" ? sourcePane : outputPane}
             </>
           )}
@@ -183,6 +196,31 @@ export function FlowView(props: FlowViewProps) {
       )}
       <span className="sr-only">{`Шагов: ${board.steps.length}, файлов: ${board.sources.length + board.outputs.length}`}</span>
     </div>
+  );
+}
+
+function PickFile({ board, side, picks, source, output }: Pick<FlowViewProps, "board" | "picks"> & {
+  side: "source" | "output";
+  source: (pick: SourcePick) => void;
+  output: (pick: OutputPick) => void;
+}) {
+  const input = side === "source";
+  const files = input ? board.sources : board.outputs;
+  const pick = picks[side];
+  const alternative = input ? "Команда" : board.terminal !== null ? "Вывод задачи" : null;
+  const singleFile = input ? pick.kind === "file" : alternative === null;
+  if (!files.length || (files.length === 1 && singleFile)) return null;
+  return (
+    <select aria-label={input ? "Выбрать вход" : "Выбрать вывод"}
+      className="min-w-0 shrink-0 rounded-md border border-border bg-background px-2 py-1 text-xs pointer-coarse:min-h-11 pointer-coarse:text-base"
+      value={pick.kind === "file" ? pick.file : ""}
+      onChange={({ target: { value } }) => {
+        if (input) source(value === "" ? { kind: "command", step: null } : { kind: "file", file: Number(value) });
+        else output(value === "" ? { kind: "terminal" } : { kind: "file", file: Number(value) });
+      }}>
+      {alternative && <option value="">{alternative}</option>}
+      {files.map(({ file }) => <option key={file.id} value={file.id}>{file.label}</option>)}
+    </select>
   );
 }
 
@@ -200,7 +238,7 @@ function Segments<T extends string>({ value, onChange, options }: { value: T; on
           key={option.value}
           type="button"
           aria-pressed={option.value === value}
-          className={cn("relative min-w-0 cursor-pointer truncate rounded-md px-3 py-1 text-xs font-medium", focusRing, option.value === value ? "text-foreground" : "text-muted-foreground")}
+          className={cn("relative min-w-0 cursor-pointer pointer-coarse:min-h-11 truncate rounded-md px-3 py-1 text-xs font-medium", focusRing, option.value === value ? "text-foreground" : "text-muted-foreground")}
           onClick={() => onChange(option.value)}
         >
           {option.label}
@@ -514,7 +552,7 @@ function layLines(nodes: ReadonlyMap<NodeKey, HTMLElement>, edges: readonly Edge
 function Pane({ glyph, title, meta, children, label }: { glyph: Glyph; title: ReactNode; meta?: ReactNode; children: ReactNode; label: string }) {
   return (
     <section aria-label={label} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-background">
-      <header className="flex h-9 shrink-0 items-center gap-2 border-b border-border px-3">
+      <header className="flex min-h-9 pointer-coarse:min-h-11 shrink-0 items-center gap-2 border-b border-border px-3">
         <Mark glyph={glyph} className="text-muted-foreground" />
         <div className="min-w-0 flex-1 truncate text-xs">{title}</div>
         {meta}
@@ -529,18 +567,39 @@ const NoteText = ({ note }: { note: Note }) => <span className={cn("shrink-0 tex
 
 function FileTitle({ file, fact, hostId }: { file: FlowFile; fact: FileFact | null | undefined; hostId: string | null }) {
   const shown = fact?.shown ?? file.path ?? file.label;
-  const folder = shown.slice(0, Math.max(0, shown.lastIndexOf("/") + 1));
-  const text = (
-    <>
-      <span className="min-w-0 truncate text-muted-foreground">{folder}</span>
-      <span className="max-w-full shrink-0 truncate font-medium text-foreground">{shown.slice(folder.length)}</span>
-    </>
-  );
+  const [copy, setCopy] = useState("");
+  useEffect(() => {
+    if (!copy) return;
+    const timeout = setTimeout(() => setCopy(""), 1600);
+    return () => clearTimeout(timeout);
+  }, [copy]);
+  const text = <span className="truncate font-medium text-foreground">{file.label}</span>;
   if (hostId === null || fact == null || fact.path === null || (fact.status !== "text" && fact.status !== "binary")) return <span title={shown} className="flex min-w-0">{text}</span>;
+  const path = fact.path;
+  const copyPath = async () => {
+    try {
+      await experimental_copyToClipboard({ text: path });
+      setCopy("Скопировано");
+    } catch {
+      setCopy("Не удалось скопировать");
+    }
+  };
   return (
-    <FileLink target={{ kind: "host", hostId, path: fact.path }} title={`Открыть ${shown}`} className={cn("flex min-w-0 rounded underline-offset-2 hover:underline", focusRing)}>
-      {text}
-    </FileLink>
+    <span className="flex min-w-0 items-center gap-1">
+      <FileLink target={{ kind: "host", hostId, path }} title={`Открыть ${shown}`} className={cn("flex min-w-0 rounded underline-offset-2 hover:underline", focusRing)}>
+        {text}
+      </FileLink>
+      <button type="button" title={copy || `Скопировать путь · ${shown}`} aria-label="Скопировать путь" onClick={copyPath}
+        className={cn("grid size-7 shrink-0 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground pointer-coarse:size-11", focusRing)}>
+        <span aria-live="polite" className="sr-only">{copy}</span>
+        {copy ? <span aria-hidden>{copy === "Скопировано" ? "✓" : "!"}</span> : (
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden>
+            <rect x="5.5" y="5.5" width="9" height="9" rx="2" />
+            <path d="M3.5 10.5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2" />
+          </svg>
+        )}
+      </button>
+    </span>
   );
 }
 

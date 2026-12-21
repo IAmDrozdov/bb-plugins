@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { experimental_useSidebarThreads } from "@get-bb/plugin-sdk/app";
 import { countActivity, markAsking, rowActivity } from "./activity";
 import { useAsking } from "./asking";
-import { Dots } from "./dots";
+import { Dots, GroupActivity } from "./dots";
 import { useFullWidthDrawer } from "./drawer";
 import { useFoldOnClick } from "./fold";
 import { useFullTitle } from "./full-title";
@@ -35,6 +35,16 @@ const CSS = `
 [data-sidebar="group-label"] [data-start-presets-dots] { margin-left: 4px; }
 ${ROW} [data-start-presets-dots] { margin-left: 6px; }
 [data-start-presets-cluster] { flex-shrink: 0; }
+span[data-start-presets-cluster] { display:inline-grid; place-items:center; width:12px; height:12px; border-radius:50%; font:bold 10px/1 system-ui; color:#fff; }
+[data-start-presets-total] { display:inline-flex; align-items:center; gap:3px; font-size:11px; font-weight:550; font-variant-numeric:tabular-nums; color:var(--foreground); }
+[data-start-presets-summary] { display:inline-flex; flex-shrink:0; align-items:center; min-height:26px; border-radius:6px; cursor:pointer; padding-right:4px; }
+[data-start-presets-summary]:is(:hover,:focus-visible,[aria-expanded=true]) { background:var(--sidebar-accent); }
+[data-start-presets-summary] [data-start-presets-dots] { gap:5px; margin-left:2px; }
+[data-start-presets-summary] [data-start-presets-total] { gap:2px; }
+@media (pointer:fine) {
+  [data-sidebar="group-label"] > span:first-child:has([data-start-presets-summary]) > button[aria-expanded] { width:20px; }
+}
+@media (pointer:coarse) { [data-start-presets-summary] { min-height:42px; min-width:42px; justify-content:center; } }
 [data-start-presets-count] { flex-shrink: 0; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 [data-start-presets-cluster="working"] { animation: start-presets-pulse 1.4s ease-in-out infinite; }
 [data-sidebar="group-label"]:has([data-start-presets-dots]) [data-sidebar-collapsed-activity-edge] { visibility: hidden; }
@@ -80,7 +90,8 @@ export function Sidebar() {
   const git = useChatGit(threads);
   const threadById = useMemo(() => new Map(threads.map((thread) => [thread.id, thread])), [threads]);
   const names = new Map(projects.filter((project) => !project.isPersonal).map((project) => [project.id, project.name]));
-  const activity = countActivity(threads, new Set(projects.filter((project) => project.isPersonal).map((project) => project.id)));
+  const members = new Map<string, typeof threads>();
+  const activity = countActivity(threads, new Set(projects.filter((project) => project.isPersonal).map((project) => project.id)), members);
   const personal = projects.find((project) => project.isPersonal);
   // Grouped by project, bb draws Threads only when it has a thread to list; grouped otherwise there are no project groups.
   const isThreadsDropped = !dom.groups.has(THREADS) && [...dom.groups.keys()].some((key) => key.startsWith("project:"));
@@ -93,7 +104,7 @@ export function Sidebar() {
         const counts = activity.get(key);
         return counts === undefined ? null : (
           <Inside key={key} parent={header} at="end">
-            <Dots activity={counts} />
+            <GroupActivity activity={counts} threads={members.get(key) ?? []} />
           </Inside>
         );
       })}

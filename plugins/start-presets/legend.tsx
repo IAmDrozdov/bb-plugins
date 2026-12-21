@@ -2,7 +2,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { experimental_Icon as Icon } from "@get-bb/plugin-sdk/app";
 import { Cluster, ORDER, STATES } from "./dots";
-import { BRANCH, Glyph, PR, PULL, WORKTREE } from "./thread-badges";
+import { WORKTREE_ICON, Glyph, PR, PULL, WORKTREE } from "./thread-badges";
 
 const CSS = `
 [data-start-presets-legend] { overflow: hidden; transition: height 350ms cubic-bezier(0.32, 0.72, 0, 1); font-size: 12px; line-height: 1.35; color: var(--muted-foreground); }
@@ -34,7 +34,7 @@ function Section({ title, rows, note }: { title: string; rows: readonly (readonl
   );
 }
 
-const branch = (color: string) => <Glyph path={BRANCH} label="" color={color} />;
+const branch = (state: keyof typeof WORKTREE) => <Glyph path={WORKTREE_ICON[state]} {...WORKTREE[state]} />;
 const pull = (color: string) => <Glyph path={PULL} label="" color={color} />;
 const small = { width: 13, height: 13 };
 
@@ -53,15 +53,16 @@ export function Legend() {
       <style>{CSS}</style>
       <div ref={inner}>
         <Section
-          title="Точки: что с чатом"
+          title="Состояние чатов"
           rows={ORDER.map((state) => [<Cluster state={state} count={1} />, STATES[state].hint] as const)}
-          note="Одна точка = один чат, свёрнутые дочерние тоже считаются. Нет точки: закончен и прочитан."
+          note="Нажмите на счётчики группы, чтобы выбрать чат. Свёрнутые дочерние тоже учтены."
         />
         <Section
           title="Ветка: отдельный ворктри"
           rows={[
-            [branch(WORKTREE.clean.color), "Всё запушено"],
-            [branch(WORKTREE.changed.color), "Есть незапушенное"],
+            [branch("clean"), "Всё запушено"],
+            [branch("changed"), "Есть локальные изменения"],
+            [branch("unpushed"), "Есть неотправленные коммиты"],
           ]}
         />
         <Section

@@ -7,7 +7,9 @@ import { NOTES_CHANGED } from "./shared";
 
 export const SAVE_DELAY_MS = 400;
 
+type SaveStatus = "saving" | "failed";
 export interface NotesState {
+  status: Readonly<Record<string, SaveStatus | undefined>>;
   /** Null until the first read lands: an editor opened earlier would overwrite a note it did not show. */
   notes: Readonly<Record<string, string>> | null;
   edit: (projectId: string, body: string) => void;
@@ -18,6 +20,7 @@ export interface NotesState {
 const reason = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
 export function useNotes(): NotesState {
+  const [status, setStatus] = useState<NotesState["status"]>({});
   const rpc = useRpc<typeof rpcContract>();
   const [notes, setNotes] = useState<Readonly<Record<string, string>> | null>(null);
   /** Typed text the server has not confirmed yet. */
@@ -44,11 +47,18 @@ export function useNotes(): NotesState {
     clearTimeout(timer.current);
     saving.current = saving.current.then(async () => {
       for (const [projectId, body] of [...unsaved.current]) {
+        const mark = (next?: SaveStatus) => setStatus(current =>
+          current[projectId] === next ? current : { ...current, [projectId]: next });
+        const slow = setTimeout(() => mark("saving"), 650);
         try {
           await rpc.call("save", { projectId, body });
           if (unsaved.current.get(projectId) === body) unsaved.current.delete(projectId);
+          mark();
         } catch (cause) {
+          mark("failed");
           toast.error(`Заметка не сохранена: ${reason(cause)}. Текст остался в окне заметки.`, { id: "project-notes-save" });
+        } finally {
+          clearTimeout(slow);
         }
       }
     });
@@ -94,5 +104,5 @@ export function useNotes(): NotesState {
     };
   }, [flush]);
 
-  return { notes, edit, flush };
+  return { notes, edit, flush, status };
 }

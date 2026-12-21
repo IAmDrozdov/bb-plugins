@@ -1,8 +1,9 @@
 # bb-plugin-mcp-sign-in
 
 bb reports an MCP server without credentials as text (`MCP server "x" needs you to sign in
-again`). This plugin puts a **Sign in** button beside that text. The button runs the OAuth flow
-in the browser.
+again`). This plugin puts **Sign in with browser ↗** beside that text. The action opens the OAuth flow.
+While sign-in is pending, the warning links back to the browser. After success, a notice explains
+when the tools will be available. A failed attempt can be retried in place.
 
 ## How it works
 

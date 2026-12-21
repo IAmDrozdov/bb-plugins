@@ -67,12 +67,12 @@ export default definePluginApp((app) => {
           const action = expanded ? "Collapse" : "Expand";
           button.setAttribute("aria-expanded", String(expanded));
           button.setAttribute("aria-label", `${action} HTML preview`);
-          label.textContent = action;
+          label.textContent = expanded ? "Back to chat" : action;
           path.setAttribute("d", expanded ? collapseIcon : expandIcon);
         }
 
         function onKey(event: KeyboardEvent) {
-          if (event.key !== "Escape") return;
+          if (event.key !== "Escape" || host.querySelector(".bb-report-more[open]")) return;
           if (!host.isConnected) return forget();
           // bb must not act on this Escape too.
           event.preventDefault();
@@ -141,9 +141,24 @@ export default definePluginApp((app) => {
       observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["srcdoc"] });
       addButtons(document.body);
 
+      function dismiss(event: Event) {
+        if (event instanceof KeyboardEvent && event.key !== "Escape") return;
+        for (const menu of document.querySelectorAll<HTMLDetailsElement>(".bb-report-more[open]")) {
+          if (!(event instanceof KeyboardEvent) && event.target instanceof Node && menu.contains(event.target)) continue;
+          menu.open = false;
+          if (event instanceof KeyboardEvent) {
+            menu.querySelector("summary")?.focus();
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }
+      }
+      document.addEventListener("pointerdown", dismiss, { capture: true, signal });
+      document.addEventListener("keydown", dismiss, { capture: true, signal });
+
       return () => {
         observer.disconnect();
-        document.querySelectorAll(`.${buttonClass}, .${narrationClass}, .${saveClass}, .bb-report-feedback, .bb-save-report-status`).forEach((button) => button.remove());
+        document.querySelectorAll(`.${buttonClass}, .${narrationClass}, .${saveClass}, .bb-report-more, .bb-report-feedback, .bb-save-report-status`).forEach((button) => button.remove());
         current?.close();
       };
     },

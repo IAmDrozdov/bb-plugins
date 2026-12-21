@@ -165,6 +165,18 @@ export interface ReplyStrings {
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
+/** Keep the same question and option order as the outgoing message. */
+export function selectionSummary(set: QuestionSet, state: FormState, other: string): string {
+  return set.questions.flatMap(question => {
+    const answer = state.answers[question.id];
+    if (!answer) return [];
+    const selected = question.options.filter(o => answer.choices.includes(o.id))
+      .map(o => o.id + ". " + oneLine(o.label));
+    if (answer.otherSelected && answer.other.trim()) selected.push(other);
+    return selected.length ? [question.id + " · " + selected.join(", ")] : [];
+  }).join("　");
+}
+
 /** The chat message that carries the answers back to the agent. */
 export function formatReply(set: QuestionSet, state: FormState, strings: ReplyStrings): string {
   const lines = [`${strings.heading}: ${oneLine(set.title)}`, ""];

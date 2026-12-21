@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatReply, initialState, isOptional, parseQuestionSet, restoreState, unanswered } from "./questions.ts";
+import { selectionSummary, formatReply, initialState, isOptional, parseQuestionSet, restoreState, unanswered } from "./questions.ts";
 
 const block = JSON.stringify({
   title: "Round 1",
@@ -133,4 +133,13 @@ test("the reply names every answer by question and option id", () => {
       "General comment: ship it",
     ].join("\n"),
   );
+});
+
+test("summarizes current selections in question order, without repeating free text", () => {
+  const set = parsed();
+  const state = initialState(set);
+  state.answers.Q1!.choices = ["B"];
+  state.answers.Q2!.choices = ["B", "A"];
+  state.answers.Q3!.other = "Extra details";
+  assert.equal(selectionSummary(set, state, "Other"), "Q1 · B. SQLite　Q2 · A. Lint, B. Types　Q3 · Other");
 });

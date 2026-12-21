@@ -266,10 +266,10 @@ function Sections({ run, fixes, guests }: { run: RunDetail; fixes: FixSummary[];
       {guests.map((fix) => (
         <FixById key={fix.id} id={fix.id} guest />
       ))}
-      <Proven run={run} open={fixIds.length + guests.length === 0} />
       {fixIds.map((id) => (
         <FixById key={id} id={id} />
       ))}
+      <Proven run={run} open={fixIds.length + guests.length === 0} />
       <Checked run={run} />
       <Found run={run} />
       <News run={run} />

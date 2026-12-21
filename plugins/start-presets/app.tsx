@@ -71,7 +71,8 @@ function StartPresets() {
       )}
       <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card empty:hidden">
         {overview.groups.map((group) => (
-          <li key={group.name} className="flex flex-wrap items-center gap-2 px-2 py-2 md:flex-nowrap md:gap-4 md:px-4 md:py-3">
+          <li key={group.name} data-selected={group.presets.some(({ start }) => start.projectId === composer.selection?.projectId)}
+              className="data-[selected=true]:bg-timeline-accent/10 data-[selected=true]:[&>span]:text-file-accent flex flex-wrap items-center gap-2 px-2 py-2 md:flex-nowrap md:gap-4 md:px-4 md:py-3">
             <span className="min-w-0 flex-1 font-medium max-md:basis-20 max-md:text-[13px] md:truncate" title={group.name}>
               {group.name}
             </span>

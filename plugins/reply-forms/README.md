@@ -6,6 +6,10 @@ A BB plugin that turns two things an agent writes in a reply into something the 
   answers saved as they are picked, and a **Reply** button that sends them to the thread;
 - a `::report{file="…"}` directive becomes the local HTML report itself, in a sandboxed frame.
 
+Options share a list with thin dividers. Single-choice questions show a checkmark next to the selection,
+multiple-choice questions use checkboxes and recommendations stay labelled after the selection changes.
+The footer summarizes selected options before sending. Free text and notes stay in their fields.
+
 Files:
 
 - `server.ts` — the backend: saved form answers in `bb.storage.kv`, and `report_read`, which reads an HTML

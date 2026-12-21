@@ -5,6 +5,9 @@ import { SAVED_REPORT_CHANGE, saveReportInput, saveReportOutput } from "./saved-
 export const saveClass = "bb-save-report";
 export const frameSelector = "[data-inline-vis-frame], [data-report-frame]";
 
+const russian = (frame: Element) => frame.hasAttribute("data-report-frame") && navigator.language.toLowerCase().startsWith("ru");
+const saveLabel = (frame: Element) => russian(frame) ? "Сохранить" : "Save";
+
 export function addSaveButton(frame: Element, toolbar: Element, signal: AbortSignal) {
   if (toolbar.querySelector(`.${saveClass}`)) return;
   const row = frame.closest<HTMLElement>("[data-timeline-row-id]");
@@ -15,7 +18,7 @@ export function addSaveButton(frame: Element, toolbar: Element, signal: AbortSig
   const button = document.createElement("button");
   button.type = "button";
   button.className = saveClass;
-  button.textContent = "Save for later";
+  button.textContent = saveLabel(frame);
   const feedback = document.createElement("span");
   feedback.className = "bb-save-report-status";
   feedback.setAttribute("role", "status");
@@ -23,12 +26,12 @@ export function addSaveButton(frame: Element, toolbar: Element, signal: AbortSig
 
   button.addEventListener("click", async () => {
     button.disabled = true;
-    button.textContent = "Saving…";
+    button.textContent = russian(frame) ? "Сохраняем…" : "Saving…";
     feedback.textContent = "";
     try {
       const iframe = frame.querySelector("iframe");
       const html = iframe?.srcdoc;
-      if (!iframe || !html) throw new Error("Wait for the report to finish loading.");
+      if (!iframe || !html) throw new Error(russian(frame) ? "Дождитесь загрузки отчёта." : "Wait for the report to finish loading.");
       const path = frame.querySelector("[data-report-toolbar]")
         ? frame.querySelector<HTMLElement>("span[title]")?.title
         : frame.querySelector<HTMLAnchorElement>('a[aria-label^="Open "][aria-label$=" in sidebar"]')?.getAttribute("href");
@@ -54,16 +57,16 @@ export function addSaveButton(frame: Element, toolbar: Element, signal: AbortSig
       });
       const envelope = await response.json();
       if (!response.ok || envelope.ok !== true) {
-        throw new Error(envelope.error?.message ?? "Could not save this report.");
+        throw new Error(envelope.error?.message ?? (russian(frame) ? "Не удалось сохранить отчёт." : "Could not save this report."));
       }
       const { version } = saveReportOutput.parse(envelope.result);
       window.dispatchEvent(new CustomEvent(SAVED_REPORT_CHANGE, { detail: thread.data }));
-      button.textContent = frame.querySelector("iframe")?.srcdoc === html ? "Saved" : "Save for later";
-      button.title = `Version ${version.version} saved. Click to save the current preview.`;
+      button.textContent = frame.querySelector("iframe")?.srcdoc === html ? (russian(frame) ? "✓ Сохранено" : "✓ Saved") : saveLabel(frame);
+      button.title = russian(frame) ? `Версия ${version.version} сохранена. Нажмите для сохранения новой версии.` : `Version ${version.version} saved. Click to save the current preview.`;
     } catch (error) {
       if (signal.aborted) return;
-      button.textContent = "Save for later";
-      feedback.textContent = error instanceof Error ? error.message : "Could not save this report.";
+      button.textContent = saveLabel(frame);
+      feedback.textContent = error instanceof Error ? error.message : (russian(frame) ? "Не удалось сохранить отчёт." : "Could not save this report.");
     } finally {
       button.disabled = false;
     }
@@ -73,7 +76,7 @@ export function addSaveButton(frame: Element, toolbar: Element, signal: AbortSig
 export function resetSaveButton(frame: Element) {
   const button = frame.querySelector<HTMLButtonElement>(`.${saveClass}`);
   if (button && !button.disabled) {
-    button.textContent = "Save for later";
+    button.textContent = saveLabel(frame);
     button.removeAttribute("title");
   }
 }

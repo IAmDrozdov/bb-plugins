@@ -115,3 +115,16 @@
   .today-actions > button[aria-haspopup] { white-space: normal; height: auto; flex: 1 1 140px; }
   .today-actions > button[aria-haspopup] > span.text-muted-foreground { font-size: 11px; }
 }
+
+.today-add:not(:focus-within):has(input:placeholder-shown) input {
+  border-color: transparent; background: transparent; box-shadow: none; padding-inline: 3px;
+}
+.today-add input::placeholder { color: var(--file-accent); }
+.today-add:not(:focus-within):has(input:placeholder-shown) button { visibility: hidden; }
+@media (hover:hover) {
+  .today-task:not(:hover,:focus-within) .today-more:not([aria-expanded=true]) { opacity:0; }
+}
+.today-pr-details { flex: 1 0 100%; min-width: 0; }
+.today-pr .today-pr-details { min-height: 0; }
+.today-pr-details a, .today-pr-details button { min-height: 36px; }
+@media (pointer:coarse) { .today-pr-details a { min-height: 42px; } }

@@ -10,7 +10,7 @@ import { FOCUS, MOTION, TONE_TEXT } from "./ui";
 import { rowText } from "./verdict";
 
 export function RunRow({ run, fixes, guests, open, onToggle }: Row & { open: boolean; onToggle: (open: boolean) => void }) {
-  const { title, line, tone, icon, spin } = rowText(run, [...guests, ...fixes]);
+  const { title, line, tone, icon, spin } = rowText(run, [...guests, ...fixes], open);
   const body = useId();
   const [initially] = useState(open);
   // The body is built at the first opening and stays.

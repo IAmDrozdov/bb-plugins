@@ -57,10 +57,20 @@ function SubthreadForm({ target }: { target: PluginThreadActionTarget }) {
           <DialogTitle>New subthread</DialogTitle>
           <DialogClose type="button" className="min-h-11 px-2 text-sm text-muted-foreground md:hidden">Close</DialogClose>
         </div>
-        <DialogDescription className="max-md:line-clamp-2 max-md:[overflow-wrap:anywhere] md:truncate md:pr-6">
-          {thread?.title ? `In “${thread.title}”` : "In the selected thread"}
+        <DialogDescription className="min-w-0 md:pr-6">
+          <span className="block max-md:line-clamp-2 max-md:[overflow-wrap:anywhere] md:truncate" title={thread?.title ?? undefined}>
+            Parent　<span className="font-medium text-foreground">{thread?.title || "Selected thread"}</span>
+          </span>
+          <span className="mt-1 block text-xs">
+            {reusable(target.environment) ? "Defaults to the parent’s environment" : "Choose an environment below"}
+          </span>
         </DialogDescription>
       </DialogHeader>
+      <style>{`
+        [data-subthread-form] .subthread-model-hint { display:none; }
+        [data-subthread-form]:has(button[aria-label^="Provider, model"] > [title*=": Select model"]) .subthread-model-hint { display:block; }
+        [data-subthread-form]:has(button[aria-label^="Provider, model"] > [title*=": Could not load models"]) .subthread-load-hint { display:block; }
+      `}</style>
       <NewThreadComposer
         defaultProjectId={target.projectId}
         {...(target.environment !== null && reusable(target.environment)
@@ -72,6 +82,8 @@ function SubthreadForm({ target }: { target: PluginThreadActionTarget }) {
         placeholder="What should the subthread do?"
         onSubmit={create}
       />
+      <p className="subthread-model-hint text-xs text-muted-foreground" role="status">Select a model to send your message.</p>
+      <p className="subthread-load-hint hidden text-xs text-muted-foreground" role="status">Models couldn’t load. Open the model picker to choose another provider.</p>
     </>
   );
 }
@@ -80,7 +92,7 @@ function SubthreadDialog() {
   const target = useSyncExternalStore(subscribe, () => parent);
   return (
     <Dialog open={target !== null} onOpenChange={(open) => !open && setParent(null)}>
-      <DialogContent
+      <DialogContent data-subthread-form=""
         className="max-h-[85dvh] max-w-3xl overflow-y-auto max-md:min-w-0 max-md:gap-2 max-md:px-3"
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
@@ -94,13 +106,13 @@ export default definePluginApp((app) => {
   app.slots.experimental_threadAction({
     id: "create",
     title: "New subthread",
-    icon: "Plus",
+    icon: "CornerDownRight",
     group: GROUPS.open,
     order: 35,
     item: ({ thread }) =>
       thread.archivedAt !== null || thread.isHidden
         ? null
-        : { label: "New subthread", icon: "Plus", run: () => setParent(thread) },
+        : { label: "New subthread", icon: "CornerDownRight", run: () => setParent(thread) },
   });
   app.slots.experimental_appOverlay({ id: "dialog", component: SubthreadDialog });
 });

@@ -51,19 +51,25 @@ const indexById = (threads: readonly ActivityThread[]) => new Map(threads.map((t
  * Counts by the sidebar group a thread is listed under: `pinned`, `project:<id>`, or `threads` for no project.
  * Child threads count too, so a header always equals the sum of the dots on the rows under it.
  */
-export function countActivity(threads: readonly ActivityThread[], personalProjectIds: ReadonlySet<string>): Map<string, Activity> {
+export function countActivity<T extends ActivityThread>(threads: readonly T[], personalProjectIds: ReadonlySet<string>, members?: Map<string, T[]>): Map<string, Activity> {
   const byId = indexById(threads);
   const groups = new Map<string, Activity>();
   for (const thread of threads) {
     const state = stateOf(thread);
     if (state === null) continue;
     // bb lists a child thread under its parent, whatever project the child is in; a pinned one is a row of its own.
-    let row = thread;
+    let row: ActivityThread = thread;
     for (const each of lineage(thread, byId)) {
       if (!each.isHidden && !each.isArchived) row = each;
       if (each.isPinned) break;
     }
-    add(groups, row.isPinned ? "pinned" : personalProjectIds.has(row.projectId) ? "threads" : `project:${row.projectId}`, state);
+    const key = row.isPinned ? "pinned" : personalProjectIds.has(row.projectId) ? "threads" : `project:${row.projectId}`;
+    add(groups, key, state);
+    if (members) {
+      const group = members.get(key) ?? [];
+      group.push(thread);
+      members.set(key, group);
+    }
   }
   return groups;
 }

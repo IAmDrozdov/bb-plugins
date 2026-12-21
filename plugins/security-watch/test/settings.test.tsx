@@ -32,6 +32,9 @@ it("edits the folders and the fix mode, and asks before the dangerous steps", as
   await waitFor(() => expect(config().fixMode).toBe("off"));
   slot.getByText("Исправляет движок только acme/shop. По остальным папкам он сообщает.");
 
+  const checks = slot.getByRole("button", { name: "Проверки «acme/shop»" });
+  expect(checks.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(checks);
   fireEvent.click(slot.getByRole("button", { name: "Убрать «acme/shop» из списка" }));
   const dialog = within(await slot.findByRole("dialog"));
   dialog.getByText(/прекратятся проверки живого сервера и исправления/);

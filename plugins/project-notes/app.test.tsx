@@ -115,3 +115,14 @@ it("offers no button before the notes are read, so an existing note is never ove
 
   expect((await button(slot, "recipes")).title).toBe("старая");
 });
+
+it("retries a failed save without closing or clearing the note", async () => {
+  const { slot, server } = await render({ failSaves: 1 });
+  fireEvent.click(await button(slot, "recipes"));
+  const field = await slot.findByLabelText("Текст заметки: recipes");
+  fireEvent.change(field, { target: { value: "купить муку" } });
+  fireEvent.click(await slot.findByRole("button", { name: "Повторить" }));
+  await waitFor(() => expect(server.notes).toEqual({ proj_2: "купить муку" }));
+  expect(slot.queryByText("Не удалось сохранить")).toBeNull();
+  expect(field.isConnected).toBe(true);
+});
