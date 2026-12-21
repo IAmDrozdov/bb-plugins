@@ -44,7 +44,8 @@ first: that deletes its settings and files.
 
 ## Screenshots
 
-Only from the demo bb, never from the user's:
+Only from the demo bb, never from the user's: `scripts/demo/reshoot.sh` (all) or `scripts/demo/reshoot.sh <id>…`.
+It runs these steps, stops the demo bb even when a step fails and lists the changed images:
 
 ```sh
 scripts/demo/up.sh            # throwaway bb on :48886, made-up projects, stand-ins for claude and gh
@@ -55,3 +56,6 @@ scripts/demo/down.sh
 
 `shots.ts` takes no frame while the page holds a private word. Still open every changed image at full size, then run
 `scripts/approve-images.sh`; the check refuses an image whose hash is not recorded.
+
+When a plugin's `.tsx` or `.css` changed in what is not pushed yet and its screenshots did not, the check prints a `!`
+line with the `reshoot.sh` command. It is a reminder: retake when the change shows in the pictures.

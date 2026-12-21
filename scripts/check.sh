@@ -52,7 +52,15 @@ while read -r image; do
   git show ":$image" | LC_ALL=C grep -a -q -E 'eXIf|tEXt|iTXt|zTXt' && fail "Image carries metadata: $image"
 done < <(git ls-files '*.png')
 
-# 5. Secrets.
+# 5. A reminder, not a failure: the interface changed in what is not pushed yet, its screenshots did not.
+changed=$(git diff --cached --name-only; ! git rev-parse -q --verify '@{upstream}' >/dev/null || git diff --name-only '@{upstream}...HEAD')
+retake=$(echo "$changed" | sort -u | awk -F/ '$1 == "plugins" && $3 == "screenshots" { shot[$2] = 1 }
+  $1 == "plugins" && $NF ~ /\.(tsx|css)$/ && $NF !~ /\.test\.tsx$/ { ui[$2] = 1 }
+  END { for (id in ui) if (!(id in shot)) print id }' | sort | while read -r id; do
+    [ -z "$(git ls-files "plugins/$id/screenshots/*.png")" ] || printf '%s ' "$id"; done)
+[ -z "$retake" ] || echo "! Interface changed, screenshots did not: ${retake% }. If it shows in them: scripts/demo/reshoot.sh ${retake% }" >&2
+
+# 6. Secrets.
 if command -v trufflehog >/dev/null; then
   list() { grep -o '"DetectorName":"[^"]*"\|"file":"[^"]*"'; }
   tmp=$(mktemp -d); git checkout-index -a --prefix="$tmp/"
