@@ -1,6 +1,8 @@
 // Start Presets backend: presets, provider usage, chats' git facts and shelved projects.
+import { execFile } from "node:child_process";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
+import { promisify } from "node:util";
 import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { chatGitSchema, createChatGit } from "./chat-git";
@@ -9,7 +11,28 @@ import { hasQuestions } from "./questions";
 import { arrangeSections, SHELF } from "./shelf-order";
 import { lifecyclesSchema, THREADS, threadsGroupSchema, type ThreadsGroupState } from "./threads-group";
 import { tagTitle, taskTicket } from "./ticket-title";
-import { usageSchema, type Usage } from "./usage";
+import {
+  fromReading,
+  GET_METHOD,
+  grokSpend,
+  LIST_METHOD,
+  listedSchema,
+  pickResource,
+  readingSchema,
+  usageSchema,
+  type Spend,
+  type Usage,
+} from "./usage";
+
+const run = promisify(execFile);
+/** bb's provider id for Grok Build, whose pay-as-you-go spend bb's usage leaves out. */
+const GROK = "acp-grok";
+/** Under the rows' minute poll, so each poll after the first starts a new read in the background. */
+const SPEND_FRESH_MS = 50_000;
+/** A failed `grok` keeps the last spend on screen this long, then shows none. */
+const SPEND_KEEP_MS = 10 * 60_000;
+/** How long the rows wait for a first spend read before going without it. */
+const SPEND_WAIT_MS = 150;
 
 const PERSONAL = "personal";
 /** Where bb keeps threads without a project. */
@@ -61,6 +84,14 @@ function expandHome(path: string): string {
 
 function parseConfig(text: string): Config {
   return configSchema.parse(JSON.parse(text));
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
 }
 
 function message(error: unknown): string {
@@ -136,11 +167,86 @@ export default async function plugin(bb: BbPluginApi) {
     return { groups, problems: [...new Set(problems)] };
   }
 
-  async function usage(providerId: string): Promise<Usage> {
+  /** The provider's limits from the usage source bb's footer card reads too; null when no source lists it. */
+  async function sourceUsage(providerId: string): Promise<Usage | null> {
+    const { primaryHostId } = await bb.sdk.system.config();
+    const sources = await bb.sdk.plugins.experimental_discoverRpc({ method: LIST_METHOD });
+    const listed = await Promise.all(
+      sources.map(({ pluginId }) =>
+        bb.sdk.plugins
+          .callRpc({ pluginId, method: LIST_METHOD, input: {}, outputSchema: listedSchema, signal: AbortSignal.timeout(10_000) })
+          .then(
+            ({ resources }) => resources.map((resource) => ({ ...resource, pluginId })),
+            // One source failing does not hide the others.
+            (error) => (bb.log.warn(`usage sources of ${pluginId}: ${message(error)}`), []),
+          ),
+      ),
+    );
+    const resource = pickResource(listed.flat(), providerId, primaryHostId);
+    if (resource === null) return null;
+    const reading = await bb.sdk.plugins.callRpc({
+      pluginId: resource.pluginId,
+      method: GET_METHOD,
+      input: { resourceId: resource.id, refresh: false },
+      outputSchema: readingSchema,
+      signal: AbortSignal.timeout(45_000),
+    });
+    return fromReading(reading);
+  }
+
+  async function builtInUsage(providerId: string): Promise<Usage> {
     const found = (await bb.sdk.system.usageLimits({ providerId }))[providerId];
     if (found === undefined) return { status: "unsupported", windows: [] };
     return usageSchema.parse({ status: found.status, windows: found.status === "ok" ? found.windows : [] });
   }
+
+  let spend: { value: Spend | null; at: number; okAt: number } | null = null;
+  let spendRead: Promise<Spend | null> | null = null;
+  function readSpend(): Promise<Spend | null> {
+    const env = { ...process.env, PATH: [process.env.PATH, join(homedir(), ".grok", "bin")].filter(Boolean).join(delimiter) };
+    spendRead ??= run("grok", ["usage", "--json"], { env, timeout: 20_000 })
+      .then(
+        ({ stdout }) => {
+          const value = grokSpend(parseJson(stdout));
+          spend = { value, at: Date.now(), okAt: Date.now() };
+          return value;
+        },
+        (error) => {
+          bb.log.warn(`grok usage: ${message(error)}`);
+          const kept = spend !== null && Date.now() - spend.okAt < SPEND_KEEP_MS ? spend : null;
+          spend = { value: kept?.value ?? null, at: Date.now(), okAt: kept?.okAt ?? 0 };
+          return spend.value;
+        },
+      )
+      .finally(() => {
+        spendRead = null;
+      });
+    return spendRead;
+  }
+  /** The last known spend at once, read again in the background; a first read gets a moment, then the rows go without it. */
+  async function grokSpendNow(): Promise<{ value: Spend | null; pending: boolean }> {
+    if (spend !== null) {
+      if (Date.now() - spend.at >= SPEND_FRESH_MS) void readSpend();
+      return { value: spend.value, pending: false };
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<"late">((resolve) => (timer = setTimeout(() => resolve("late"), SPEND_WAIT_MS)));
+    const first = await Promise.race([readSpend(), late]);
+    clearTimeout(timer);
+    return first === "late" ? { value: null, pending: true } : { value: first, pending: false };
+  }
+
+  async function usage(providerId: string): Promise<Usage> {
+    const [found, spent] = await Promise.all([
+      // A failing source leaves the provider to bb's built-in reading.
+      sourceUsage(providerId).catch((error) => (bb.log.warn(`usage of ${providerId}: ${message(error)}`), null)),
+      providerId === GROK ? grokSpendNow() : Promise.resolve(null),
+    ]);
+    const limits = found ?? (await builtInUsage(providerId));
+    if (limits.status !== "ok" || spent === null) return limits;
+    return { ...limits, spend: spent.value, ...(spent.pending ? { spendPending: true } : {}) };
+  }
+
 
   const chatGit = createChatGit(bb, async () => {
     const config = parseConfig((await settings.get()).config);
