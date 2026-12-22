@@ -7,7 +7,7 @@ import {
   useBbNavigate,
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
-import { markAsking, rowActivity } from "./activity";
+import { markAsking, markReady, rowActivity } from "./activity";
 import { Dots } from "./dots";
 import { ago, needsOlderArchived, recentThreads } from "./recent";
 import { Inside } from "./sidebar-dom";
@@ -83,7 +83,12 @@ function Row({ thread, at, now, project, children }: { thread: PluginSidebarThre
   );
 }
 
-function RecentList({ asking }: { asking: ReadonlySet<string> }) {
+interface Marks {
+  asking: ReadonlySet<string>;
+  ready: ReadonlySet<string>;
+}
+
+function RecentList({ asking, ready }: Marks) {
   const { threads, projects, status, experimental_archived: archived } = experimental_useSidebarThreads({
     experimental_lifecycles: ["active", "archived"],
   });
@@ -101,7 +106,7 @@ function RecentList({ asking }: { asking: ReadonlySet<string> }) {
   }, [wantsMore, archived]);
 
   const recent = recentThreads(threads, now);
-  const rows = rowActivity(markAsking(threads, asking), () => true);
+  const rows = rowActivity(markReady(markAsking(threads, asking), ready), () => true);
   const names = new Map(projects.filter((project) => !project.isPersonal).map((project) => [project.id, project.name]));
   const isFailed = status === "error" || archived?.status === "error" || archived?.isFetchNextPageError === true;
   const isLoading = !isFailed && (status === "loading" || archived?.status === "loading");
@@ -129,7 +134,7 @@ function RecentList({ asking }: { asking: ReadonlySet<string> }) {
 }
 
 /** `list` is the box bb's thread list scrolls in; the button goes right above it. */
-export function Recent({ list, asking }: { list: HTMLElement; asking: ReadonlySet<string> }) {
+export function Recent({ list, asking, ready }: Marks & { list: HTMLElement }) {
   const [open, setOpen] = useState(() => localStorage.getItem(OPEN_KEY) === "true");
   const toggle = () => {
     localStorage.setItem(OPEN_KEY, String(!open));
@@ -143,7 +148,7 @@ export function Recent({ list, asking }: { list: HTMLElement; asking: ReadonlySe
           Recent
           <Icon name="ChevronRight" aria-hidden />
         </button>
-        {open ? <RecentList asking={asking} /> : null}
+        {open ? <RecentList asking={asking} ready={ready} /> : null}
       </div>
     </Inside>
   );

@@ -1,12 +1,13 @@
 // Everything the plugin adds to bb's sidebar list.
 import { useMemo } from "react";
 import { experimental_useSidebarThreads } from "@get-bb/plugin-sdk/app";
-import { countActivity, markAsking, rowActivity } from "./activity";
+import { countActivity, markAsking, markReady, rowActivity } from "./activity";
 import { useAsking } from "./asking";
 import { Dots, DOTS_CSS, GroupActivity } from "./dots";
 import { useFullWidthDrawer } from "./drawer";
 import { useFoldOnClick } from "./fold";
 import { useFullTitle } from "./full-title";
+import { useReady } from "./ready";
 import { Recent, RECENT_CSS } from "./recent-view";
 import { Shelf } from "./shelf";
 import { Inside, useSidebarDom } from "./sidebar-dom";
@@ -74,7 +75,8 @@ ${ROW}:not(${ACTIVE_ROW}) > :has(> a[data-sidebar-thread-id]) { padding-right: 0
 export function Sidebar() {
   const { threads: listed, projects } = experimental_useSidebarThreads();
   const asking = useAsking(listed);
-  const threads = useMemo(() => markAsking(listed, asking), [listed, asking]);
+  const ready = useReady();
+  const threads = useMemo(() => markReady(markAsking(listed, asking), ready), [listed, asking, ready]);
   const dom = useSidebarDom();
   useFoldOnClick();
   useFullTitle();
@@ -119,7 +121,7 @@ export function Sidebar() {
           </Inside>
         );
       })}
-      {dom.list === null ? null : <Recent list={dom.list} asking={asking} />}
+      {dom.list === null ? null : <Recent list={dom.list} asking={asking} ready={ready} />}
       <Shelf groups={dom.groups} activity={activity} />
       {personal !== undefined && isThreadsDropped ? (
         <ThreadsGroup projectId={personal.id} groups={dom.groups} />

@@ -8,8 +8,9 @@ import {
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
 import { activeRows, hasFolded, SHOWN_AT_FIRST, type ActiveRow } from "./active";
-import { stateOf, sumActivity, type Activity } from "./activity";
+import { markReady, stateOf, sumActivity, type Activity } from "./activity";
 import { useAsking } from "./asking";
+import { useReady } from "./ready";
 import { Dots, DOTS_CSS, GroupActivity, ORDER, STATES } from "./dots";
 import { AnimatedHeight, DURATION_MS, EASE, useReducedMotion } from "./motion";
 import { ago } from "./recent";
@@ -235,7 +236,8 @@ export function ActiveChats() {
   const reduce = useReducedMotion();
   const [open, setOpen] = useState(keptOpen);
 
-  const rows = useMemo(() => activeRows(threads, asking, now), [threads, asking, now]);
+  const ready = useReady();
+  const rows = useMemo(() => activeRows(markReady(threads, ready), asking, now), [threads, ready, asking, now]);
   const shown = useMemo(() => {
     const names = new Map(projects.filter((project) => !project.isPersonal).map((project) => [project.id, project.name]));
     return rows.map((row): Shown => ({ row, project: names.get(row.thread.projectId), age: ago(row.at, now) }));

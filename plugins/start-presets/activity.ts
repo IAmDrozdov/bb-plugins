@@ -4,12 +4,16 @@ import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 export type ActivityThread = Pick<
   PluginSidebarThread,
   "id" | "parentThreadId" | "projectId" | "status" | "runtimeStatus" | "indicator" | "activity" | "hasPendingInteraction" | "isUnread" | "isPinned" | "isHidden" | "isArchived"
->;
+> & {
+  /** The user marked the thread as finished locally: only the push and the review are left. */
+  isReady?: boolean;
+};
 export interface Activity {
   working: number;
   waiting: number;
   done: number;
   failed: number;
+  ready: number;
 }
 export type ThreadState = keyof Activity;
 
@@ -21,6 +25,8 @@ export function stateOf(thread: ActivityThread): ThreadState | null {
   if (thread.hasPendingInteraction || thread.indicator === "waiting-for-input") return "waiting";
   if (thread.status === "error" || thread.indicator === "unread-error" || thread.indicator === "queued-failed") return "failed";
   if (BUSY.has(thread.status) || BUSY.has(thread.runtimeStatus) || BUSY_INDICATORS.has(thread.indicator) || hasBackgroundWork(thread)) return "working";
+  // The user's own mark is the resting state: it outlasts reading the thread and gives way only to live work.
+  if (thread.isReady) return "ready";
   return thread.isUnread ? "done" : null;
 }
 
@@ -29,11 +35,16 @@ function hasBackgroundWork({ activity }: ActivityThread): boolean {
   return activity.backgroundAgents + activity.backgroundCommands > 0;
 }
 
-const none = (): Activity => ({ working: 0, waiting: 0, done: 0, failed: 0 });
+export const none = (): Activity => ({ working: 0, waiting: 0, done: 0, failed: 0, ready: 0 });
 
 /** A thread whose last reply holds an unanswered form waits for the user like one with a pending interaction. */
 export function markAsking<T extends ActivityThread>(threads: readonly T[], asking: ReadonlySet<string>): T[] {
   return threads.map((thread) => (asking.has(thread.id) ? { ...thread, hasPendingInteraction: true } : thread));
+}
+
+/** Carries the user's "ready to push" marks into the threads. */
+export function markReady<T extends ActivityThread>(threads: readonly T[], ready: ReadonlySet<string>): T[] {
+  return ready.size === 0 ? [...threads] : threads.map((thread) => (ready.has(thread.id) ? { ...thread, isReady: true } : thread));
 }
 
 /** The thread, then its parents, nearest first. */

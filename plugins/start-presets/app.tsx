@@ -1,11 +1,12 @@
 // Start Presets frontend: the New thread screen sections and the sidebar additions.
 import { useEffect, useState } from "react";
-import { definePluginApp, useComposer, useRpc } from "@get-bb/plugin-sdk/app";
+import { definePluginApp, experimental_THREAD_ACTION_GROUPS as GROUPS, useComposer, useRpc } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ActiveChats } from "./active-view";
 import { applyCommand } from "./draft";
 import { Legend } from "./legend";
+import { useReadyToggle } from "./ready";
 import type { Overview, rpcContract, Start } from "./server";
 import { Sidebar } from "./sidebar";
 import { UsageRows } from "./usage-line";
@@ -105,11 +106,34 @@ function StartPresets() {
   );
 }
 
+const MARK = "Готово к пушу";
+const UNMARK = "Снять «Готово к пушу»";
+
 export default definePluginApp((app) => {
   // Sections keep this order, so the limits sit right under the composer.
   app.slots.homepageSection({ id: "usage", title: "Лимиты провайдера", component: UsageRows });
   app.slots.homepageSection({ id: "active", title: "Активные чаты", component: ActiveChats });
   app.slots.homepageSection({ id: "start-presets", title: "Быстрый старт", component: StartPresets });
   app.slots.experimental_appOverlay({ id: "sidebar", component: Sidebar });
+  // The one way to set or clear the mark: nothing sets it by itself.
+  app.slots.experimental_threadAction({
+    id: "ready",
+    title: MARK,
+    icon: "GitPullRequestArrow",
+    group: GROUPS.state,
+    order: 90,
+    useData: useReadyToggle,
+    item: ({ thread, data }) => {
+      if (thread.isHidden) return null;
+      const on = data.ready.has(thread.id);
+      return { label: on ? UNMARK : MARK, icon: on ? "ArrowTurnBackward" : "GitPullRequestArrow", run: () => data.set([thread.id], !on) };
+    },
+    experimental_bulkItem: ({ threads, data }) => {
+      const ids = threads.filter((thread) => !thread.isHidden).map((thread) => thread.id);
+      if (ids.length === 0) return null;
+      const on = ids.every((id) => data.ready.has(id));
+      return { label: on ? UNMARK : MARK, icon: on ? "ArrowTurnBackward" : "GitPullRequestArrow", run: () => data.set(ids, !on) };
+    },
+  });
   app.experimental_sidebarFooter.register({ kind: "disclosure", id: "legend", label: "Что значат значки", icon: "Info", component: Legend });
 });

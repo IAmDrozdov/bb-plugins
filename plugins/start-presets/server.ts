@@ -8,6 +8,7 @@ import { z } from "zod";
 import { chatGitSchema, createChatGit } from "./chat-git";
 import { configSchema, DEFAULT_CONFIG, type Config } from "./config";
 import { hasQuestions } from "./questions";
+import { READY } from "./ready-channel";
 import { arrangeSections, SHELF } from "./shelf-order";
 import { lifecyclesSchema, THREADS, threadsGroupSchema, type ThreadsGroupState } from "./threads-group";
 import { tagTitle, taskTicket } from "./ticket-title";
@@ -76,6 +77,8 @@ export const rpcContract = defineRpcContract({
   threadsGroup: { input: z.null(), output: threadsGroupSchema },
   foldThreads: { input: z.object({ folded: z.boolean() }), output: z.null() },
   setLifecycles: { input: z.object({ lifecycles: lifecyclesSchema }), output: z.null() },
+  ready: { input: z.null(), output: z.array(z.string()) },
+  setReady: { input: z.object({ threadIds: z.array(z.string().min(1)).min(1).max(200), ready: z.boolean() }), output: z.array(z.string()) },
 });
 
 function expandHome(path: string): string {
@@ -286,6 +289,20 @@ export default async function plugin(bb: BbPluginApi) {
     return next;
   };
 
+  // The user's "ready to push" marks: set and cleared by hand only, so they live in the database, which outlasts kv.
+  const db = bb.storage.database();
+  bb.storage.migrate(db, ["CREATE TABLE ready_threads (thread_id TEXT PRIMARY KEY, marked_at INTEGER NOT NULL) WITHOUT ROWID"]);
+  const ready = () => (db.prepare("SELECT thread_id AS id FROM ready_threads ORDER BY marked_at, thread_id").all() as { id: string }[]).map(({ id }) => id);
+  const setReady = (threadIds: string[], on: boolean) => {
+    const write = on
+      ? db.prepare("INSERT OR IGNORE INTO ready_threads (thread_id, marked_at) VALUES (?, ?)")
+      : db.prepare("DELETE FROM ready_threads WHERE thread_id = ?");
+    db.transaction(() => threadIds.forEach((id) => (on ? write.run(id, Date.now()) : write.run(id))))();
+    const ids = ready();
+    bb.realtime.publish(READY, ids);
+    return ids;
+  };
+
   // The sidebar's order, filter, hidden and folded groups are the thread list's own preferences.
   async function readList(): Promise<ListPreferences> {
     const { preferences } = await bb.sdk.plugins.callRpc({
@@ -347,6 +364,11 @@ export default async function plugin(bb: BbPluginApi) {
     bb.sdk.subscribe({
       event: "thread:changed",
       callback: ({ id, changes }) => {
+        try {
+          if (id !== undefined && changes.includes("thread-deleted") && ready().includes(id)) setReady([id], false);
+        } catch (error) {
+          bb.log.warn(`Ready mark of ${id}: ${message(error)}`);
+        }
         if (id === undefined || !(changes.includes("title-changed") || changes.includes("thread-created"))) return;
         tagThread(id).catch((error) => bb.log.warn(`Ticket tag of ${id}: ${message(error)}`));
       },
@@ -364,5 +386,7 @@ export default async function plugin(bb: BbPluginApi) {
     threadsGroup,
     foldThreads: ({ folded }) => foldThreads(folded),
     setLifecycles: ({ lifecycles }) => writeList("threadLifecycles", lifecycles),
+    ready,
+    setReady: ({ threadIds, ready: on }) => setReady(threadIds, on),
   });
 }

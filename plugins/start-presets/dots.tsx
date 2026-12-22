@@ -10,6 +10,7 @@ export const STATES: Record<ThreadState, { label: string; color: string; hint: s
   waiting: { label: "ждут ответа", color: "#f97316", hint: "Ждёт ответа, в том числе на форму с вопросами, или разрешения" },
   done: { label: "закончили, не открыты", color: "#22c55e", hint: "Закончил, чат не открыт" },
   failed: { label: "с ошибкой", color: "#ef4444", hint: "Ошибка или сбой отправки" },
+  ready: { label: "готовы к пушу", color: "#d946ef", hint: "Готово локально: осталось запушить и отдать на ревью. Ставится вручную в меню чата" },
 };
 export const ORDER = Object.keys(STATES) as ThreadState[];
 

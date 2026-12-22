@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { countActivity, markAsking, rowActivity, sumActivity, type ActivityThread } from "../activity.ts";
+import { countActivity, markAsking, markReady, rowActivity, stateOf, sumActivity, type ActivityThread } from "../activity.ts";
 
 let nextId = 0;
 const thread = (over: Partial<ActivityThread>): ActivityThread => ({
@@ -32,8 +32,8 @@ test("counts working, waiting, done and failed threads per project", () => {
     ],
     new Set(),
   );
-  assert.deepEqual(counts.get("project:a"), { working: 1, waiting: 1, done: 1, failed: 2 });
-  assert.deepEqual(counts.get("project:b"), { working: 1, waiting: 0, done: 0, failed: 0 });
+  assert.deepEqual(counts.get("project:a"), { working: 1, waiting: 1, done: 1, failed: 2, ready: 0 });
+  assert.deepEqual(counts.get("project:b"), { working: 1, waiting: 0, done: 0, failed: 0, ready: 0 });
 });
 
 test("counts a thread under the header it is listed under", () => {
@@ -55,10 +55,10 @@ test("counts a thread under the header it is listed under", () => {
   for (const [key, count] of counts) assert.equal(members.get(key)?.length, Object.values(count).reduce((a,b) => a+b));
   assert.equal(members.get("project:b")?.[0]?.parentThreadId, "root");
   assert.deepEqual(Object.fromEntries(counts), {
-    threads: { working: 0, waiting: 0, done: 1, failed: 0 },
-    pinned: { working: 1, waiting: 0, done: 1, failed: 0 },
-    "project:b": { working: 0, waiting: 0, done: 0, failed: 1 },
-    "project:a": { working: 0, waiting: 0, done: 1, failed: 0 },
+    threads: { working: 0, waiting: 0, done: 1, failed: 0, ready: 0 },
+    pinned: { working: 1, waiting: 0, done: 1, failed: 0, ready: 0 },
+    "project:b": { working: 0, waiting: 0, done: 0, failed: 1, ready: 0 },
+    "project:a": { working: 0, waiting: 0, done: 1, failed: 0, ready: 0 },
   });
 });
 
@@ -70,11 +70,11 @@ test("a row counts itself and the child threads folded under it", () => {
     thread({ id: "pinned child", parentThreadId: "parent", hasPendingInteraction: true, isPinned: true }),
     thread({ id: "read" }),
   ];
-  const none = { working: 0, waiting: 0, done: 0, failed: 0 };
+  const none = { working: 0, waiting: 0, done: 0, failed: 0, ready: 0 };
   const rows = (...listed: string[]) => Object.fromEntries(rowActivity(threads, (id) => listed.includes(id)));
   assert.deepEqual(rows("parent", "child", "grandchild", "read"), {
     parent: { ...none, done: 1 },
-    child: { ...none, failed: 1 },
+    child: { ...none, failed: 1, ready: 0 },
     grandchild: { ...none, working: 1 },
   });
   assert.deepEqual(rows("parent", "child"), { parent: { ...none, done: 1 }, child: { ...none, failed: 1, working: 1 } });
@@ -94,8 +94,8 @@ test("a pinned child counts as a row of its own, a child of an archived parent t
     new Set(),
   );
   assert.deepEqual(Object.fromEntries(counts), {
-    "project:a": { working: 0, waiting: 0, done: 1, failed: 2 },
-    pinned: { working: 1, waiting: 0, done: 0, failed: 0 },
+    "project:a": { working: 0, waiting: 0, done: 1, failed: 2, ready: 0 },
+    pinned: { working: 1, waiting: 0, done: 0, failed: 0, ready: 0 },
   });
 });
 
@@ -116,7 +116,7 @@ test("an unread thread stays working while its background work runs", () => {
     asks: "waiting",
     failed: "failed",
   });
-  assert.deepEqual(countActivity(threads, new Set()).get("project:a"), { working: 2, waiting: 1, done: 1, failed: 1 });
+  assert.deepEqual(countActivity(threads, new Set()).get("project:a"), { working: 2, waiting: 1, done: 1, failed: 1, ready: 0 });
 });
 
 test("a header equals the sum of the dots on its rows, folded or not", () => {
@@ -127,7 +127,7 @@ test("a header equals the sum of the dots on its rows, folded or not", () => {
     thread({ id: "single", isPinned: true, status: "error" }),
   ];
   const header = countActivity(threads, new Set()).get("pinned");
-  assert.deepEqual(header, { working: 2, waiting: 0, done: 1, failed: 1 });
+  assert.deepEqual(header, { working: 2, waiting: 0, done: 1, failed: 1, ready: 0 });
   for (const listed of [["parent", "single"], threads.map(({ id }) => id)])
     assert.deepEqual(sumActivity(rowActivity(threads, (id) => listed.includes(id)).values()), header);
 });
@@ -136,5 +136,28 @@ test("a thread that ended on a form waits, read or not, and over its background 
   const activity = { workflows: 0, backgroundAgents: 1, backgroundCommands: 0, planMode: 0 };
   const threads = [thread({ id: "unread", isUnread: true }), thread({ id: "read" }), thread({ id: "busy", activity }), thread({ id: "other", isUnread: true })];
   const counts = countActivity(markAsking(threads, new Set(["unread", "read", "busy"])), new Set());
-  assert.deepEqual(counts.get("project:a"), { working: 0, waiting: 3, done: 1, failed: 0 });
+  assert.deepEqual(counts.get("project:a"), { working: 0, waiting: 3, done: 1, failed: 0, ready: 0 });
+});
+
+test("a thread marked ready stays so after it is read, and gives way only to live work", () => {
+  const threads = [
+    thread({ id: "read" }),
+    thread({ id: "unread", isUnread: true, indicator: "unread-success" }),
+    thread({ id: "busy", status: "active", runtimeStatus: "active", indicator: "runtime" }),
+    thread({ id: "asks", hasPendingInteraction: true }),
+    thread({ id: "broke", status: "error" }),
+    thread({ id: "archived", isArchived: true }),
+    thread({ id: "plain", isUnread: true }),
+  ];
+  const marked = markReady(threads, new Set(["read", "unread", "busy", "asks", "broke", "archived"]));
+  assert.deepEqual(Object.fromEntries(marked.map((each) => [each.id, stateOf(each)])), {
+    read: "ready",
+    unread: "ready",
+    busy: "working",
+    asks: "waiting",
+    broke: "failed",
+    archived: null,
+    plain: "done",
+  });
+  assert.deepEqual(countActivity(marked, new Set()).get("project:a"), { working: 1, waiting: 1, done: 1, failed: 1, ready: 2 });
 });

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { activeRows, hasFolded, type ActiveThread } from "../active.ts";
+import { markReady } from "../activity.ts";
 
 const HOUR = 60 * 60_000;
 const now = Date.parse("2026-12-14T12:00:00Z");
@@ -52,7 +53,7 @@ test("a child folds into its parent's row, which takes the child's most urgent s
   assert.equal(rest.length, 0);
   assert.equal(row?.thread.id, "parent");
   assert.equal(row?.state, "waiting");
-  assert.deepEqual(row?.counts, { working: 0, waiting: 1, done: 0, failed: 0 });
+  assert.deepEqual(row?.counts, { working: 0, waiting: 1, done: 0, failed: 0, ready: 0 });
   assert.equal(row !== undefined && hasFolded(row), true);
 });
 
@@ -83,4 +84,13 @@ test("reading a thread counts as touching it, and a row takes the latest touch o
     thread("child", 0.5, { parentThreadId: "parent" }),
   ]);
   assert.deepEqual(list.map(({ thread: { id }, at }) => [id, (now - at) / HOUR]), [["parent", 0.5], ["read", 1], ["worked", 2]]);
+});
+
+test("a thread marked ready keeps its row however old it is, after the working ones", () => {
+  const threads = markReady([thread("old", 200), thread("ready", 200), thread("busy", 1, working), thread("idle", 2)], new Set(["ready"]));
+  assert.deepEqual(rows(threads).map(({ thread: { id }, state }) => [id, state]), [
+    ["busy", "working"],
+    ["ready", "ready"],
+    ["idle", "idle"],
+  ]);
 });
