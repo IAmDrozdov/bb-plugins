@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { experimental_useSidebarThreads } from "@get-bb/plugin-sdk/app";
 import { countActivity, markAsking, rowActivity } from "./activity";
 import { useAsking } from "./asking";
-import { Dots, GroupActivity } from "./dots";
+import { Dots, DOTS_CSS, GroupActivity } from "./dots";
 import { useFullWidthDrawer } from "./drawer";
 import { useFoldOnClick } from "./fold";
 import { useFullTitle } from "./full-title";
@@ -30,11 +30,8 @@ const EMPTY_SLOT = (row: string) => `:is(
 const CSS = `
 [data-sidebar="group-label"]:has(> span:first-child > button[aria-expanded]) { cursor: pointer; }
 [data-sidebar="group-label"] > span:first-child > button[aria-expanded] { width: 28px; height: 28px; opacity: 1; pointer-events: auto; }
-@keyframes start-presets-pulse { 50% { opacity: .35; } }
-[data-start-presets-dots] { display: inline-flex; flex-shrink: 0; align-items: center; gap: 4px; }
 [data-sidebar="group-label"] [data-start-presets-dots] { margin-left: 4px; }
 ${ROW} [data-start-presets-dots] { margin-left: 6px; }
-[data-start-presets-cluster] { flex-shrink: 0; }
 [data-start-presets-summary] { display:inline-flex; flex-shrink:0; align-items:center; min-height:26px; border-radius:6px; cursor:pointer; padding-right:4px; }
 [data-start-presets-summary]:is(:hover,:focus-visible,[aria-expanded=true]) { background:var(--sidebar-accent); }
 [data-start-presets-summary] [data-start-presets-dots] { margin-left:2px; }
@@ -43,7 +40,6 @@ ${ROW} [data-start-presets-dots] { margin-left: 6px; }
 }
 @media (pointer:coarse) { [data-start-presets-summary] { min-height:42px; min-width:42px; justify-content:center; } }
 [data-start-presets-count] { flex-shrink: 0; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
-[data-start-presets-cluster="working"] { animation: start-presets-pulse 1.4s ease-in-out infinite; }
 [data-sidebar="group-label"]:has([data-start-presets-dots]) [data-sidebar-collapsed-activity-edge] { visibility: hidden; }
 ${ROW}:has([data-start-presets-dots]) [data-sidebar-thread-trailing-indicator]:not(:has(svg[shape-rendering="crispEdges"])) { display: none; }
 ${EMPTY_SLOT("")} { width: 0; overflow: hidden; }
@@ -71,7 +67,6 @@ ${ROW}:not(${ACTIVE_ROW}) > :has(> a[data-sidebar-thread-id]) { padding-right: 0
   [data-start-presets-threads] [data-sidebar="group-label"], [data-start-presets-line], [data-start-presets-line] > button { min-height: 36px; }
   [data-start-presets-line] > button { font-size: 13px; padding-inline: 8px; }
 }
-@media (prefers-reduced-motion: reduce) { [data-start-presets-cluster] { animation: none !important; } }
 /* On a phone the sidebar covers the whole screen instead of leaving a strip of the chat; drawer.ts matches bb's motion to it. */
 @media (max-width: 767px) { [style*="--sidebar-width-mobile"] { --sidebar-width-mobile: 100vw !important; } }
 `;
@@ -96,7 +91,7 @@ export function Sidebar() {
   const rows = rowActivity(threads, (id) => dom.rows.has(id));
   return (
     <>
-      <style>{CSS + THREADS_CSS + RECENT_CSS}</style>
+      <style>{DOTS_CSS + CSS + THREADS_CSS + RECENT_CSS}</style>
       {[...dom.headers].map(([key, header]) => {
         const counts = activity.get(key);
         return counts === undefined ? null : (

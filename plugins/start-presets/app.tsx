@@ -1,8 +1,9 @@
-// Start Presets frontend: the New thread screen section and the sidebar additions.
+// Start Presets frontend: the New thread screen sections and the sidebar additions.
 import { useEffect, useState } from "react";
 import { definePluginApp, useComposer, useRpc } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ActiveChats } from "./active-view";
 import { applyCommand } from "./draft";
 import { Legend } from "./legend";
 import type { Overview, rpcContract, Start } from "./server";
@@ -107,6 +108,7 @@ function StartPresets() {
 export default definePluginApp((app) => {
   // Sections keep this order, so the limits sit right under the composer.
   app.slots.homepageSection({ id: "usage", title: "Лимиты провайдера", component: UsageRows });
+  app.slots.homepageSection({ id: "active", title: "Активные чаты", component: ActiveChats });
   app.slots.homepageSection({ id: "start-presets", title: "Быстрый старт", component: StartPresets });
   app.slots.experimental_appOverlay({ id: "sidebar", component: Sidebar });
   app.experimental_sidebarFooter.register({ kind: "disclosure", id: "legend", label: "Что значат значки", icon: "Info", component: Legend });

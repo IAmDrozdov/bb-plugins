@@ -13,6 +13,15 @@ export const STATES: Record<ThreadState, { label: string; color: string; hint: s
 };
 export const ORDER = Object.keys(STATES) as ThreadState[];
 
+/** The look of the dots wherever they are drawn; each place adds its own spacing. */
+export const DOTS_CSS = `
+@keyframes start-presets-pulse { 50% { opacity: .35; } }
+[data-start-presets-dots] { display: inline-flex; flex-shrink: 0; align-items: center; gap: 4px; }
+[data-start-presets-cluster] { flex-shrink: 0; }
+[data-start-presets-cluster="working"] { animation: start-presets-pulse 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { [data-start-presets-cluster] { animation: none !important; } }
+`;
+
 export function Cluster({ state, count }: { state: ThreadState; count: number }) {
   const { width, radius, at } = clusterOf(count);
   return (

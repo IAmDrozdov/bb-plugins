@@ -36,7 +36,8 @@ export const RECENT_CSS = `
 [data-start-presets-recent-note] { padding: 2px 8px 6px; color: var(--subtle-foreground); font-size: 12px; }
 `;
 
-function useNow(): number {
+/** The time, read again every half a minute: enough for ages that count in minutes. */
+export function useNow(): number {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), TICK_MS);

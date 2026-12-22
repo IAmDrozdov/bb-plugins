@@ -25,9 +25,10 @@ export function needsOlderArchived(threads: readonly RecentThread[], now: number
   return threads.every(({ archivedAt }) => archivedAt === null || now - archivedAt < RECENT_MS);
 }
 
-/** "now", "42m" or "3h". */
+/** "now", "42m", "3h" or "9d". */
 export function ago(at: number, now: number): string {
   const minutes = Math.floor((now - at) / 60_000);
   if (minutes < 1) return "now";
-  return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h`;
+  if (minutes < 60) return `${minutes}m`;
+  return minutes < 24 * 60 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / (24 * 60))}d`;
 }

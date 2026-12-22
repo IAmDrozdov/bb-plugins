@@ -68,7 +68,7 @@ const shots: Record<string, () => Promise<void>> = {
     await page.getByRole("button", { name: "Задача", exact: true }).first().click();
     await settle(2500);
     await page.mouse.move(1270, 790);
-    await shoot("start-presets", "home", { x: 0, y: 0, width: 1280, height: 540 });
+    await shoot("start-presets", "home", { x: 0, y: 0, width: 1280, height: 720 });
     await page.getByRole("button", { name: "Что значат значки", exact: true }).click();
     await settle();
     await shoot("start-presets", "legend", { x: 0, y: 200, width: 320, height: 600 });

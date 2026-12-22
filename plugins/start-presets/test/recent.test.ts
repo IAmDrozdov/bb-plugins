@@ -52,9 +52,11 @@ test("asks for older archived threads until one was archived before the window",
   assert.equal(needsOlderArchived([today, thread("b", 30, { isArchived: true, archivedAt: now - 25 * HOUR })], now), false);
 });
 
-test("says the age in minutes, then in hours", () => {
+test("says the age in minutes, then in hours, then in days", () => {
   assert.equal(ago(now - 20_000, now), "now");
   assert.equal(ago(now - 59 * 60_000, now), "59m");
   assert.equal(ago(now - HOUR, now), "1h");
   assert.equal(ago(now - 23.9 * HOUR, now), "23h");
+  assert.equal(ago(now - 24 * HOUR, now), "1d");
+  assert.equal(ago(now - 216 * HOUR, now), "9d");
 });
