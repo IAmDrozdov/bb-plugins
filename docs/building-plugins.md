@@ -55,6 +55,8 @@ Targets: motion starts within two frames of the click, no dropped frames, no wor
 - Every change of size animates: fold, tab switch, a list that grows, content that loads. Measure with
   `ResizeObserver`, set the height, let CSS move it.
 - 350 ms, `cubic-bezier(0.32, 0.72, 0, 1)`. A card going full window: 420 ms to open, 320 ms to close.
+- Texts that replace each other share one grid cell, so a control above them does not move under the mouse. A footer card
+  opens through one CSS animation of bb's own frame: bb measures a frame late (`start-presets/notify-view.tsx`).
 - `prefers-reduced-motion: reduce` turns motion off, pulsing dots too.
 - Work that restyles much of the app (`inert`, a CSS variable on `:root`) runs after the motion, not in it.
 - Escape or a second click halfway reverses from the current point. Test it in the first 20 ms too.
@@ -100,6 +102,7 @@ Targets: motion starts within two frames of the click, no dropped frames, no wor
 ## Data and commands
 
 - Writes to one stored value go one at a time, or two quick clicks lose one.
+- A control that shows a click at once keeps the last click, whatever order the answers come in (`start-presets/notify-store.ts`).
 - Block a second start while the first runs: a double click must not start two threads.
 - Before a destructive command, check the item again. Trust neither an old scan nor output cut by a timeout.
 - Data that cannot be recreated goes to `bb.storage.database()` with append-only migrations, not to kv.

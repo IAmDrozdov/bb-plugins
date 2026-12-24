@@ -16,9 +16,13 @@ export interface SidebarDom {
   pinnedArrow: HTMLElement | null;
   /** The box bb's thread list scrolls in; null while the sidebar shows something else. */
   list: HTMLElement | null;
+  /** The footer item of the notification switch; null while it is in More. */
+  bell: HTMLElement | null;
 }
 
-const EMPTY: SidebarDom = { groups: new Map(), headers: new Map(), rows: new Map(), titles: new Map(), pinnedArrow: null, list: null };
+export const BELL = '[data-footer-item="plugin:start-presets/notify"]';
+
+const EMPTY: SidebarDom = { groups: new Map(), headers: new Map(), rows: new Map(), titles: new Map(), pinnedArrow: null, list: null, bell: null };
 
 function readDom(): SidebarDom {
   const groups = new Map<string, HTMLElement>();
@@ -47,12 +51,12 @@ function readDom(): SidebarDom {
     if (title) titles.set(id, title);
   }
   const list = document.querySelector('[data-bb-plugin="thread-list"]')?.closest<HTMLElement>('[data-sidebar="content"]') ?? null;
-  return { groups, headers, rows, titles, pinnedArrow, list };
+  return { groups, headers, rows, titles, pinnedArrow, list, bell: document.querySelector<HTMLElement>(BELL) };
 }
 
 const PARTS = ["groups", "headers", "rows", "titles"] as const;
 
-const sameDom = (a: SidebarDom, b: SidebarDom): boolean => a.list === b.list && a.pinnedArrow === b.pinnedArrow && PARTS.every((part) => sameElements(a[part], b[part]));
+const sameDom = (a: SidebarDom, b: SidebarDom): boolean => a.list === b.list && a.bell === b.bell && a.pinnedArrow === b.pinnedArrow && PARTS.every((part) => sameElements(a[part], b[part]));
 
 function sameElements(a: Elements, b: Elements): boolean {
   const other = [...b];
@@ -70,7 +74,7 @@ export function useSidebarDom(): SidebarDom {
     };
     // The host can replace an entire panel. Detect that as well as row changes,
     // without re-reading every row when an unrelated panel updates.
-    const scope = '[data-sidebar-visibility-group], a[data-sidebar-thread-id], [data-sidebar-rename-row], [data-bb-plugin="thread-list"], [data-sidebar="group-label"]';
+    const scope = `[data-sidebar-visibility-group], a[data-sidebar-thread-id], [data-sidebar-rename-row], [data-bb-plugin="thread-list"], [data-sidebar="group-label"], ${BELL}`;
     const containsRow = (node: Node) =>
       node instanceof HTMLElement && (node.matches(scope) || (!!node.firstElementChild && !!node.querySelector(scope)));
     const observer = new MutationObserver((changes) => {

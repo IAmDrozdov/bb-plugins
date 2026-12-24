@@ -7,6 +7,7 @@ import { Dots, DOTS_CSS, GroupActivity } from "./dots";
 import { useFullWidthDrawer } from "./drawer";
 import { useFoldOnClick } from "./fold";
 import { useFullTitle } from "./full-title";
+import { NOTIFY_CSS, NotifyMark } from "./notify-view";
 import { useReady } from "./ready";
 import { Recent, RECENT_CSS } from "./recent-view";
 import { Shelf } from "./shelf";
@@ -93,7 +94,8 @@ export function Sidebar() {
   const rows = rowActivity(threads, (id) => dom.rows.has(id));
   return (
     <>
-      <style>{DOTS_CSS + CSS + THREADS_CSS + RECENT_CSS}</style>
+      <style>{DOTS_CSS + CSS + THREADS_CSS + RECENT_CSS + NOTIFY_CSS}</style>
+      <NotifyMark bell={dom.bell} />
       {[...dom.headers].map(([key, header]) => {
         const counts = activity.get(key);
         return counts === undefined ? null : (

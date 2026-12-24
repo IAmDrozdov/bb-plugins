@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ActiveChats } from "./active-view";
 import { applyCommand } from "./draft";
 import { Legend } from "./legend";
+import { NotifyCard } from "./notify-view";
 import { useReadyToggle } from "./ready";
 import type { Overview, rpcContract, Start } from "./server";
 import { Sidebar } from "./sidebar";
@@ -135,5 +136,6 @@ export default definePluginApp((app) => {
       return { label: on ? UNMARK : MARK, icon: on ? "ArrowTurnBackward" : "GitPullRequestArrow", run: () => data.set(ids, !on) };
     },
   });
+  app.experimental_sidebarFooter.register({ kind: "disclosure", id: "notify", label: "Уведомления", icon: "BellDot", component: NotifyCard });
   app.experimental_sidebarFooter.register({ kind: "disclosure", id: "legend", label: "Что значат значки", icon: "Info", component: Legend });
 });

@@ -11,7 +11,7 @@
   },
   "bb": {
     "name": "Start Presets",
-    "description": "Preset buttons, active chats and provider usage on the New thread screen, and chat states, git facts and a project divider in the sidebar.",
+    "description": "Preset buttons, active chats and provider usage on the New thread screen, and chat states, git facts, a project divider and a notification switch in the sidebar.",
     "branding": {
       "icon": "Zap"
     },

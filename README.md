@@ -24,7 +24,7 @@ git clone https://github.com/IAmDrozdov/bb-plugins.git ~/.bb/bb-plugins
 | Плагин | Что делает |
 |---|---|
 | [today](plugins/today) | Страница дня: задачи, стендап, открытые PR, токены и лимиты, диск |
-| [start-presets](plugins/start-presets) | Кнопки быстрого старта, состояние тредов точками, значки веток и PR в сайдбаре |
+| [start-presets](plugins/start-presets) | Кнопки быстрого старта, состояние тредов точками, значки веток и PR в сайдбаре, переключатель уведомлений |
 | [background-tasks](plugins/background-tasks) | Фоновые команды и агенты под тредом, их вывод и схема в боковой панели |
 | [deep-progress](plugins/deep-progress) | Ход работы треда и его веток, сверка запроса с планом, проверками и правками, оценка срока |
 | [thread-usage](plugins/thread-usage) | Вызовы модели, инструменты и токены треда на одной шкале времени |

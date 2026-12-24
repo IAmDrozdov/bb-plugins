@@ -7,6 +7,8 @@ import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { chatGitSchema, createChatGit } from "./chat-git";
 import { configSchema, DEFAULT_CONFIG, type Config } from "./config";
+import { modeSchema } from "./notify";
+import { createNotify } from "./notify-server";
 import { hasQuestions } from "./questions";
 import { READY } from "./ready-channel";
 import { arrangeSections, SHELF } from "./shelf-order";
@@ -79,6 +81,8 @@ export const rpcContract = defineRpcContract({
   setLifecycles: { input: z.object({ lifecycles: lifecyclesSchema }), output: z.null() },
   ready: { input: z.null(), output: z.array(z.string()) },
   setReady: { input: z.object({ threadIds: z.array(z.string().min(1)).min(1).max(200), ready: z.boolean() }), output: z.array(z.string()) },
+  notifyMode: { input: z.null(), output: modeSchema },
+  setNotifyMode: { input: z.object({ mode: modeSchema }), output: modeSchema },
 });
 
 function expandHome(path: string): string {
@@ -375,6 +379,8 @@ export default async function plugin(bb: BbPluginApi) {
     }),
   );
 
+  const notify = createNotify(bb);
+
   bb.rpc.register(rpcContract, {
     overview,
     usage: ({ providerId }) => usage(providerId),
@@ -388,5 +394,7 @@ export default async function plugin(bb: BbPluginApi) {
     setLifecycles: ({ lifecycles }) => writeList("threadLifecycles", lifecycles),
     ready,
     setReady: ({ threadIds, ready: on }) => setReady(threadIds, on),
+    notifyMode: notify.mode,
+    setNotifyMode: ({ mode }) => notify.setMode(mode),
   });
 }
