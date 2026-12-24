@@ -8,14 +8,19 @@ A BB plugin that turns two things an agent writes in a reply into something the 
 
 Options share a list with thin dividers. Single-choice questions show a checkmark next to the selection,
 multiple-choice questions use checkboxes and recommendations stay labelled after the selection changes.
+The report frame shows one button, **Expand**. The **•••** menu holds **Open in browser** and **Reload**, and the Save and
+Narrate items of `inline-vis-wide` when that plugin is installed.
+
 The footer summarizes selected options before sending. Free text and notes stay in their fields.
 
 Files:
 
 - `server.ts` — the backend: saved form answers in `bb.storage.kv`, and `report_read`, which reads an HTML
-  file only from the folders the **Report folders** setting allows.
+  file only from the folders the **Report folders** setting allows. `GET /report?file=…` gives the same file to the
+  browser as a page of its own; a CSP sandbox keeps its scripts away from bb.
 - `app.tsx` — registers the code-fence renderer and the message directive.
 - `components/questions-fence.tsx`, `components/report-directive.tsx` — the two views.
+- `lib/frame-menu.ts`, `lib/frame-menu.css` — the ••• menu, the same files as in `inline-vis-wide`.
 - `lib/questions.ts` — the block's schema, the saved state and the reply text.
 - `lib/composer-send.ts` — sends the reply through the thread's composer: it waits until the composer has
   rendered the text, because bb refuses a submit it checks against the empty one.

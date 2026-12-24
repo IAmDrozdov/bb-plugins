@@ -23,4 +23,8 @@ export const saveReportInput = savedThread.extend({
 export type SaveReportInput = z.infer<typeof saveReportInput>;
 export type SavedVersion = z.infer<typeof savedVersion>;
 
+export const findSavedInput = saveReportInput.pick({ threadId: true, sourceKey: true, html: true });
+/** `version`: the saved copy of exactly this page. `older`: other versions of the same source are saved. */
+export const findSavedOutput = z.object({ version: savedVersion.nullable(), older: z.boolean() });
+
 export const saveReportOutput = z.object({ version: savedVersion, created: z.boolean() });

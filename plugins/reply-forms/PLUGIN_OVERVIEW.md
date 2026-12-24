@@ -6,7 +6,8 @@ Answer an agent's questions in a form inside its reply, and read a local HTML re
   option already selected, a free-text choice and a comment per question. Your picks are saved as you make
   them. **Reply** sends them to the thread as your message.
 - A **report frame** wherever an agent writes `::report{file="…"}`: the HTML file shown in the reply, with
-  Expand and Reload. Expand fills the window, over the sidebar and the chat; Collapse or Esc returns.
+  Expand. Expand fills the window, over the sidebar and the chat; Collapse or Esc returns. The menu beside it opens
+  the report in your browser or reloads it.
 
 ## How it works
 

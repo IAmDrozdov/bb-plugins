@@ -5,12 +5,14 @@ import type { PluginMessageDirectiveProps, PluginRpcResult } from "@get-bb/plugi
 import type { rpcContract } from "../server";
 import { Button } from "@/components/ui/button";
 import { openFocusView, type FocusView } from "@/lib/focus-view";
+import { addMenuItem, isMenuOpen } from "@/lib/frame-menu";
 import { mobileReport } from "@/lib/mobile-report";
 import { strings } from "@/lib/strings";
 import "./report-preview.css";
 
 const BRIDGE = "bb-reply-forms";
 const DEFAULT_HEIGHT = 520;
+const PAGE_URL = "/api/v1/plugins/reply-forms/http/report";
 
 type Report = PluginRpcResult<(typeof rpcContract)["report_read"]>;
 
@@ -48,6 +50,7 @@ export function ReportDirective({ attributes, source }: PluginMessageDirectivePr
   const frameId = useId();
   const preview = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
+  const toolbar = useRef<HTMLSpanElement>(null);
   const focusView = useRef<FocusView | null>(null);
 
   const collapse = useCallback(async () => {
@@ -121,7 +124,7 @@ export function ReportDirective({ attributes, source }: PluginMessageDirectivePr
     // Focus leaves the composer, which is now out of sight.
     toggle.current?.focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || (preview.current !== null && isMenuOpen(preview.current))) return;
       // bb must not act on this Escape too.
       event.preventDefault();
       event.stopPropagation();
@@ -134,6 +137,30 @@ export function ReportDirective({ attributes, source }: PluginMessageDirectivePr
       view.dispose();
     };
   }, [expanded, shown, collapse]);
+
+  useLayoutEffect(() => {
+    if (!shown || toolbar.current === null) return;
+    const open = addMenuItem(toolbar.current, {
+      id: "browser",
+      order: 10,
+      icon: "browser",
+      label: t.reportOpen,
+      menuLabel: t.reportActions,
+      run: () => window.open(`${PAGE_URL}?file=${encodeURIComponent(file)}`, "_blank", "noopener,noreferrer"),
+    });
+    const reload = addMenuItem(toolbar.current, {
+      id: "reload",
+      order: 30,
+      icon: "reload",
+      label: t.reportReload,
+      menuLabel: t.reportActions,
+      run: () => setReloads((value) => value + 1),
+    });
+    return () => {
+      open.remove();
+      reload.remove();
+    };
+  }, [shown, file, t]);
 
   const note = (text: string, extra?: readonly string[]) => (
     <div className="my-3 [overflow-wrap:anywhere] rounded-lg border border-border bg-card p-3 text-sm text-card-foreground">
@@ -164,7 +191,7 @@ export function ReportDirective({ attributes, source }: PluginMessageDirectivePr
           <span className="min-w-0 truncate font-mono text-xs text-muted-foreground" title={report.path}>
             {report.name}
           </span>
-          <span data-report-toolbar="" className="relative flex shrink-0 items-center gap-1">
+          <span ref={toolbar} data-report-toolbar="" className="relative flex shrink-0 items-center gap-1">
             <Button
               ref={toggle}
               type="button"
@@ -175,9 +202,6 @@ export function ReportDirective({ attributes, source }: PluginMessageDirectivePr
               onClick={() => (expanded ? void collapse() : setExpanded(true))}
             >
               {expanded ? t.reportCollapse : t.reportExpand}
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setReloads((value) => value + 1)}>
-              {t.reportReload}
             </Button>
           </span>
         </div>

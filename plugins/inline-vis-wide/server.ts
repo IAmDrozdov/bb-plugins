@@ -6,7 +6,7 @@ import {
   type BbPluginApi,
 } from "@get-bb/plugin-sdk";
 import { NARRATION_FILE, SCRIPT_LIMIT, startInput, startOutput, threadIdSchema, type StartNarrationInput } from "./contract.js";
-import { savedId, savedThread, savedVersion, saveReportInput, saveReportOutput } from "./saved-contract.js";
+import { findSavedInput, findSavedOutput, savedId, savedThread, savedVersion, saveReportInput, saveReportOutput } from "./saved-contract.js";
 import { z } from "zod";
 import { savedReports } from "./saved-store.js";
 import { reportText } from "./report.js";
@@ -18,6 +18,8 @@ const rpc = defineRpcContract({
 
 export const savedReportContract = defineRpcContract({
   save: { input: saveReportInput, output: saveReportOutput },
+  find_saved: { input: findSavedInput, output: findSavedOutput },
+  remove_saved: { input: savedThread.extend({ id: savedId }), output: z.object({ removed: z.boolean() }) },
   list_saved: { input: savedThread, output: z.array(savedVersion) },
   read_saved: {
     input: savedThread.extend({ id: savedId }),
@@ -44,6 +46,8 @@ export default function activate(bb: BbPluginApi) {
       await bb.sdk.threads.get({ threadId: request.threadId });
       return saved.save(request);
     },
+    find_saved: async ({ threadId, sourceKey, html }) => saved.find(threadId, sourceKey, html),
+    remove_saved: async ({ threadId, id }) => saved.remove(threadId, id),
     async list_saved({ threadId }) {
       await bb.sdk.threads.get({ threadId });
       return saved.list(threadId);
@@ -160,6 +164,16 @@ export default function activate(bb: BbPluginApi) {
           const threadId = threadIdSchema.parse(ctx.threadId);
           const id = savedId.parse(Number(input.positionals.id));
           return { exitCode: 0, stdout: saved.read(threadId, id).html };
+        },
+      }),
+      "saved remove": cliCommand({
+        summary: "Remove one saved report version from the current thread.",
+        positionals: [{ name: "id", description: "Version ID from saved list", required: true }],
+        async run(input, ctx) {
+          const threadId = threadIdSchema.parse(ctx.threadId);
+          const { removed } = saved.remove(threadId, savedId.parse(Number(input.positionals.id)));
+          if (!removed) throw new Error("Saved report version not found.");
+          return { exitCode: 0, stdout: "Removed.\n" };
         },
       }),
       render: cliCommand({

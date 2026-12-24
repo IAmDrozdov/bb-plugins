@@ -1,0 +1,109 @@
+/* The ••• menu of a chat document (frame-menu.ts). Same file in reply-forms/lib and inline-vis-wide. */
+[data-frame-menu] { display: inline-flex; }
+
+[data-frame-menu] > button {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+[data-frame-menu] > button:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  background: var(--state-hover);
+  color: var(--foreground);
+}
+
+[data-frame-menu] svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+[data-frame-menu] > button svg { width: 18px; height: 18px; stroke-width: 3; }
+
+[data-frame-menu-panel] {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  width: 264px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  margin: 0;
+  padding: 5px;
+  overflow: hidden auto;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--popover, var(--background));
+  color: var(--foreground);
+  box-shadow: 0 12px 36px rgb(0 0 0 / .16), 0 2px 6px rgb(0 0 0 / .08);
+  font: 13px/1.35 system-ui, -apple-system, sans-serif;
+  text-align: start;
+  transform-origin: top right;
+  opacity: 0;
+  transform: scale(.94);
+  transition: opacity 180ms ease, transform 260ms cubic-bezier(.32, .72, 0, 1), overlay 260ms allow-discrete, display 260ms allow-discrete;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+[data-frame-menu-panel][data-up] { transform-origin: bottom right; }
+[data-frame-menu-panel]:popover-open { opacity: 1; transform: none; }
+@starting-style {
+  [data-frame-menu-panel]:popover-open { opacity: 0; transform: scale(.94); }
+}
+
+[data-frame-menu-item] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+[data-frame-menu-item][hidden] { display: none; }
+[data-frame-menu-item]:is(:hover, :focus-visible) { background: var(--state-hover); outline: none; }
+[data-frame-menu-item]:disabled { cursor: progress; opacity: .55; }
+[data-frame-menu-item] > svg { color: var(--muted-foreground); }
+[data-frame-menu-item][data-on] > svg { fill: currentColor; color: #0a84ff; }
+[data-frame-menu-item] > span { display: grid; min-width: 0; }
+[data-frame-menu-item] small {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-frame-menu-item] small:empty { display: none; }
+
+[data-frame-menu-status] {
+  display: grid;
+  grid-template-rows: 0fr;
+  color: var(--destructive);
+  font-size: 12px;
+  transition: grid-template-rows 350ms cubic-bezier(.32, .72, 0, 1);
+}
+[data-frame-menu-status][data-shown] { grid-template-rows: 1fr; }
+[data-frame-menu-status] > span { min-height: 0; overflow: hidden; padding-inline: 9px; overflow-wrap: anywhere; }
+
+@media (pointer: coarse), (max-width: 640px) {
+  [data-frame-menu] > button { min-width: 44px; min-height: 44px; }
+  [data-frame-menu-item] { min-height: 46px; font-size: 15px; }
+  [data-frame-menu-item] small { font-size: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-frame-menu-panel], [data-frame-menu-status] { transition: none; }
+}

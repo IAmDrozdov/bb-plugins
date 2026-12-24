@@ -18,6 +18,8 @@ function ReportList({ threadId }: { threadId: string }) {
   const [preview, setPreview] = useState<{ id: number; html: string }>();
   const [previewError, setPreviewError] = useState<{ id: number; message: string }>();
   const [revision, refresh] = useState(0);
+  // The first click on Delete arms it, the second deletes.
+  const [armedId, setArmedId] = useState<number>();
 
   useEffect(() => {
     const onSaved = (event: Event) => {
@@ -60,6 +62,8 @@ function ReportList({ threadId }: { threadId: string }) {
   }, [rpc, threadId, selectedId]);
 
   const selected = versions?.find((version) => version.id === selectedId);
+  // Removed from the chat menu: nothing stays selected.
+  if (versions && selectedId !== undefined && !selected) setSelectedId(undefined);
   const groups = new Map<string, SavedVersion[]>();
   for (const version of versions ?? []) {
     const group = groups.get(version.sourceKey);
@@ -67,6 +71,17 @@ function ReportList({ threadId }: { threadId: string }) {
     else groups.set(version.sourceKey, [version]);
   }
   const selectedVersions = selected ? groups.get(selected.sourceKey) : undefined;
+
+  async function remove(version: SavedVersion) {
+    setArmedId(undefined);
+    try {
+      await rpc.call("remove_saved", { threadId, id: version.id });
+      setSelectedId(selectedVersions?.find((other) => other.id !== version.id)?.id);
+      refresh((count) => count + 1);
+    } catch (error) {
+      setListError(error instanceof Error ? error.message : "Could not delete this version.");
+    }
+  }
 
   return (
     <section className="bb-saved-reports">
@@ -101,6 +116,15 @@ function ReportList({ threadId }: { threadId: string }) {
                 Open source in chat
               </button>
             )}
+            <button
+              type="button"
+              data-armed={armedId === selected.id || undefined}
+              title={`Version ${selected.version} cannot be brought back`}
+              onClick={() => (armedId === selected.id ? void remove(selected) : setArmedId(selected.id))}
+              onBlur={() => setArmedId(undefined)}
+            >
+              {armedId === selected.id ? "Really delete?" : "Delete version"}
+            </button>
           </div>
           {preview?.id === selected.id ? (
             <iframe title={selected.title} srcDoc={preview.html} sandbox="allow-scripts allow-forms" />

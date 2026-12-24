@@ -1,7 +1,8 @@
 import { definePluginApp } from "@get-bb/plugin-sdk/app";
 import { openFocusView, type FocusView } from "./focus-view.js";
-import { addNarrationButton, narrationClass } from "./narrate.js";
-import { addSaveButton, frameSelector, resetSaveButton, saveClass } from "./save-button.js";
+import { addMenuItem, isMenuOpen } from "./frame-menu.js";
+import { addNarrationItem } from "./narrate.js";
+import { addSaveItem, frameSelector, isRussian } from "./save-item.js";
 import { SavedReportsPanel } from "./saved-panel.js";
 import { createElement } from "react";
 import { ReportAudio } from "./player.js";
@@ -11,9 +12,45 @@ const inlineVisFrame = "[data-inline-vis-frame]";
 // Chat rows, plus previews that bb may mount outside the timeline.
 const watched = `[data-timeline-row-id], ${frameSelector}`;
 const buttonClass = "bb-local-inline-vis-expand";
+const nativeClass = "bb-local-inline-vis-toolbar";
 const svgNamespace = "http://www.w3.org/2000/svg";
 const expandIcon = "M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5";
 const collapseIcon = "M3 8h5V3m8 0v5h5M8 21v-5H3m18 0h-5v5";
+
+/** bb's own control of a preview, "open in sidebar" or "show source", moves into the menu; the hidden original does the work. */
+function addNativeItems(frame: Element, toolbar: Element, menuLabel: string) {
+  const native = () => toolbar.querySelector<HTMLElement>(`:scope > :is(a, button):not(.${buttonClass})`);
+  const control = native();
+  if (!control) return;
+  toolbar.classList.add(nativeClass);
+  if (control instanceof HTMLAnchorElement) {
+    addMenuItem(toolbar, {
+      id: "browser",
+      order: 10,
+      icon: "browser",
+      label: "Open in browser",
+      menuLabel,
+      run() {
+        const link = native();
+        if (link instanceof HTMLAnchorElement) window.open(link.href, "_blank", "noopener,noreferrer");
+      },
+    });
+  }
+  const isSource = control.hasAttribute("aria-pressed");
+  addMenuItem(toolbar, {
+    id: "native",
+    order: 20,
+    icon: isSource ? "code" : "sidebar",
+    label: isSource ? "Show source" : "Open in sidebar",
+    menuLabel,
+    // Both would show up behind the full-window view.
+    onOpen: (item) => item.update({
+      hidden: native() === null || frame.matches(":popover-open"),
+      ...(isSource ? { label: native()?.getAttribute("aria-label") ?? "Show source" } : {}),
+    }),
+    run: () => native()?.click(),
+  });
+}
 
 export default definePluginApp((app) => {
   app.slots.messageDirective({ id: "report-audio", component: ReportAudio });
@@ -42,12 +79,18 @@ export default definePluginApp((app) => {
         const isInlineVis = frame.matches(inlineVisFrame);
         const toolbar = frame.querySelector(isInlineVis ? ":scope > div" : "[data-report-toolbar]");
         if (!toolbar) return;
-        addNarrationButton(frame, toolbar, signal);
-        addSaveButton(frame, toolbar, signal);
-        if (!isInlineVis || !(frame instanceof HTMLElement) || toolbar.querySelector(`.${buttonClass}, [data-inline-vis-expand]`)) {
-          return;
+        const menuLabel = isRussian(frame) ? "Действия с отчётом" : "Report actions";
+        if (isInlineVis && frame instanceof HTMLElement && !toolbar.querySelector(`.${buttonClass}, [data-inline-vis-expand]`)) {
+          addExpandButton(frame, toolbar);
+          addNativeItems(frame, toolbar, menuLabel);
         }
+        if (!toolbar.querySelector('[data-frame-menu-item="save"]')) {
+          addSaveItem(frame, toolbar, menuLabel, signal);
+          addNarrationItem(frame, toolbar, menuLabel, signal);
+        }
+      }
 
+      function addExpandButton(host: HTMLElement, toolbar: Element) {
         const button = document.createElement("button");
         button.type = "button";
         button.className = buttonClass;
@@ -59,7 +102,6 @@ export default definePluginApp((app) => {
         icon.append(path);
         button.append(icon, label);
 
-        const host = frame;
         let view: FocusView | null = null;
         let shrinking = false;
 
@@ -72,7 +114,7 @@ export default definePluginApp((app) => {
         }
 
         function onKey(event: KeyboardEvent) {
-          if (event.key !== "Escape" || host.querySelector(".bb-report-more[open]")) return;
+          if (event.key !== "Escape" || isMenuOpen(host)) return;
           if (!host.isConnected) return forget();
           // bb must not act on this Escape too.
           event.preventDefault();
@@ -122,43 +164,24 @@ export default definePluginApp((app) => {
       const observer = new MutationObserver((changes) => {
         if (current && !current.host.isConnected) current.close();
         for (const change of changes) {
-          if (change.type === "attributes" && change.target instanceof HTMLIFrameElement) {
-            const frame = change.target.closest(frameSelector);
-            if (frame) resetSaveButton(frame);
-          }
           for (const node of change.addedNodes) {
             if (!(node instanceof HTMLElement) || !node.isConnected) continue;
             // A whole message can arrive at once, or its frame can mount later.
             if (!node.closest(watched) && !node.querySelector(watched)) continue;
-            if (node instanceof HTMLIFrameElement) {
-              const frame = node.closest(frameSelector);
-              if (frame) resetSaveButton(frame);
-            }
             addButtons(node);
           }
         }
       });
-      observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["srcdoc"] });
+      observer.observe(document.body, { childList: true, subtree: true });
       addButtons(document.body);
-
-      function dismiss(event: Event) {
-        if (event instanceof KeyboardEvent && event.key !== "Escape") return;
-        for (const menu of document.querySelectorAll<HTMLDetailsElement>(".bb-report-more[open]")) {
-          if (!(event instanceof KeyboardEvent) && event.target instanceof Node && menu.contains(event.target)) continue;
-          menu.open = false;
-          if (event instanceof KeyboardEvent) {
-            menu.querySelector("summary")?.focus();
-            event.preventDefault();
-            event.stopPropagation();
-          }
-        }
-      }
-      document.addEventListener("pointerdown", dismiss, { capture: true, signal });
-      document.addEventListener("keydown", dismiss, { capture: true, signal });
 
       return () => {
         observer.disconnect();
-        document.querySelectorAll(`.${buttonClass}, .${narrationClass}, .${saveClass}, .bb-report-more, .bb-report-feedback, .bb-save-report-status`).forEach((button) => button.remove());
+        document.querySelectorAll(`.${buttonClass}, ${inlineVisFrame} [data-frame-menu], [data-frame-menu-item="save"], [data-frame-menu-item="narrate"]`)
+          .forEach((element) => element.remove());
+        // Reply Forms keeps its own items; a menu left with none goes too.
+        document.querySelectorAll("[data-frame-menu]:not(:has([data-frame-menu-item]))").forEach((menu) => menu.remove());
+        document.querySelectorAll(`.${nativeClass}`).forEach((toolbar) => toolbar.classList.remove(nativeClass));
         current?.close();
       };
     },

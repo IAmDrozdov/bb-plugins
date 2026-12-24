@@ -123,6 +123,25 @@ export async function readReport(file: string, roots: string[]): Promise<ReportR
   };
 }
 
+// The page keeps an origin of its own, so its scripts cannot call bb. Links and downloads work, unlike in the frame.
+const PAGE_HEADERS = {
+  "content-type": "text/html; charset=utf-8",
+  "content-security-policy":
+    "sandbox allow-scripts allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "cache-control": "no-store",
+};
+
+/** The report as a page of its own, for the browser. */
+export function reportPage(result: ReportResult): Response {
+  if (result.kind === "html") return new Response(result.content, { headers: PAGE_HEADERS });
+  return new Response(result.message, {
+    status: result.code === "not-found" ? 404 : 403,
+    headers: { "content-type": "text/plain; charset=utf-8", "x-content-type-options": "nosniff" },
+  });
+}
+
 export default async function plugin(bb: BbPluginApi) {
   const settings = bb.settings.define({
     reportRoots: {
@@ -133,6 +152,11 @@ export default async function plugin(bb: BbPluginApi) {
       experimental_multiline: true,
       default: DEFAULT_ROOTS,
     },
+  });
+
+  bb.http.route("GET", "/report", async (context) => {
+    const { reportRoots } = await settings.get();
+    return reportPage(await readReport(context.req.query("file") ?? "", parseRoots(reportRoots)));
   });
 
   bb.rpc.register(rpcContract, {

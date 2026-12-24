@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { parseRoots, readReport } from "./server.ts";
+import { parseRoots, readReport, reportPage } from "./server.ts";
 
 let base: string;
 let root: string;
@@ -60,4 +60,18 @@ test("only existing HTML files with an absolute path are shown", async () => {
   assert.equal(await code(path.join(root, "notes.txt")), "not-html");
   assert.equal(await code(path.join(root, "disguised.html")), "not-html");
   assert.equal(await code(path.join(root, "project", "missing.html")), "not-found");
+});
+
+test("the browser page has no access to bb, and a refused file is not a page", async () => {
+  const page = reportPage(await readReport(path.join(root, "project", "ok.html"), [root]));
+  assert.equal(page.status, 200);
+  assert.equal(await page.text(), "<h1>ok</h1>");
+  const policy = page.headers.get("content-security-policy") ?? "";
+  assert.match(policy, /^sandbox /);
+  assert.doesNotMatch(policy, /allow-same-origin/);
+
+  const refused = reportPage(await readReport(path.join(outside, "secret.html"), [root]));
+  assert.equal(refused.status, 403);
+  assert.match(refused.headers.get("content-type") ?? "", /^text\/plain/);
+  assert.equal(reportPage(await readReport(path.join(root, "none.html"), [root])).status, 404);
 });

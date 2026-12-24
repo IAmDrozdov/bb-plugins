@@ -10,7 +10,7 @@ A new lesson goes in as one line under its section, with the file that shows it.
   in `background-tasks`, a day figure in `today`. A new plugin only for a job none of them has.
 - Use a public slot of the SDK when there is one. Change bb's own markup only when there is none.
 - Plugins install one by one, so none imports from another. A file two plugins need is copied byte for byte
-  (`focus-view.ts`); change both copies together.
+  (`focus-view.ts`, `frame-menu.ts`); change both copies together.
 
 | Need | Copy from |
 |---|---|
@@ -18,6 +18,7 @@ A new lesson goes in as one line under its section, with the file that shows it.
 | Find rows in bb's sidebar and put React content in them | `start-presets/sidebar-dom.tsx` |
 | Keep own rows between bb's rows | `background-tasks/sidebar-dom.ts` |
 | Open a card to the full window and back | `reply-forms/lib/focus-view.ts` |
+| A ••• menu that several plugins add items to, above everything, with keyboard and phone | `reply-forms/lib/frame-menu.ts` |
 | An animated SVG chart | `today/usage-chart.ts` |
 | Slow facts for many rows: cache, limit, early answer | `start-presets/chat-git.ts` |
 | Cache of parsed files | `thread-usage/session-cache.ts` |
@@ -69,6 +70,8 @@ Targets: motion starts within two frames of the click, no dropped frames, no wor
   orange waits for the user, red failed, green finished and unread. A new meaning extends that file and the legend.
 - A total equals what the user can count on screen: a header shows the sum of the rows under it.
 - Row actions show on hover or keyboard focus. The fold arrow is always visible, right after the name.
+- A document or card shows its one main action. The rest goes into its ••• menu, and a click there that saves something
+  can be taken back in the same place (`inline-vis-wide/save-item.ts`).
 - A hidden control keeps its place (`visibility: hidden`), otherwise neighbors in other rows shift.
 - A tooltip shows the value the view is about, not every number there is. A cut-off name shows in full on hover.
 - Controls that change the same view sit together and reuse one chart, instead of adding a second one.

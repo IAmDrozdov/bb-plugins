@@ -93,34 +93,17 @@
   to { opacity: .88; }
 }
 
-/* The optional Save and Narrate actions share the same toolbar. */
+/* Expand and the ••• menu (lib/frame-menu.ts). */
 [data-report-frame] { container: report / inline-size; min-width: 0; }
+[data-report-frame] [data-frame-menu] > button { min-width: 32px; height: 32px; }
 [data-report-frame]:popover-open {
   padding-left: max(12px, env(safe-area-inset-left));
   padding-right: max(12px, env(safe-area-inset-right));
 }
-@container report (max-width: 590px) {
-  [data-report-frame] > div:has([data-report-toolbar]) {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-  }
-  [data-report-frame] [data-report-toolbar] {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 5px;
-  }
-  [data-report-frame] [data-report-toolbar] button {
-    justify-content: center;
-    min-height: 42px;
-    padding-inline: 5px;
-    font-size: 13px;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
+@media (pointer: coarse), (max-width: 640px) {
+  [data-report-toolbar] > button, [data-report-frame] [data-frame-menu] > button { min-width: 44px; min-height: 44px; }
 }
 @media (pointer: coarse) {
-  [data-report-frame] [data-report-toolbar] button { min-height: 44px; }
   [data-report-frame] [data-report-toolbar] { z-index: 1; }
   [data-report-frame]:popover-open { padding-top: max(6px, env(safe-area-inset-top)); }
 }
