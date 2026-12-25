@@ -3,6 +3,8 @@
 A **Pause** button in the sidebar footer: stop every running thread or the ones you pick, end what they left on the CPU,
 and send them on later, one after another.
 
+![The card](screenshots/card.png)
+
 ## What it does
 
 - **The list** shows threads that work now or keep the CPU busy, a child under its parent, with the share of a core they take.
