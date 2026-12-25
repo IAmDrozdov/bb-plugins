@@ -1,0 +1,181 @@
+// Pause backend: holds messages of paused threads, stops threads and ends the processes they leave on the CPU.
+import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { z } from "zod";
+import { author } from "./hold";
+import { hostContract } from "./host-contract";
+import { buildOverview } from "./overview";
+import { createPauser, type ThreadFacts } from "./pauser";
+import { CHANGED, rpcContract } from "./schema";
+import { automationsSchema, createSchedules, readAutomations, runSchema, runsSchema } from "./schedules";
+import { createStore } from "./store";
+
+export { rpcContract };
+
+const FACTS_FRESH_MS = 30_000;
+const WAIT_REASON = "На паузе: уйдёт, когда нажмёте «Продолжить»";
+
+export default function plugin(bb: BbPluginApi) {
+  const settings = bb.settings.define({
+    busyCpu: {
+      type: "number",
+      label: "С какой нагрузки завершать процесс, % ядра",
+      description: "При паузе завершаются процессы треда, которые занимают столько или больше. Остальные остаются.",
+      experimental_schema: z.number().min(1).max(100),
+      default: 10,
+    },
+    resumeGap: {
+      type: "number",
+      label: "Пауза между тредами при продолжении, секунды",
+      description: "Треды продолжают работу по одному, чтобы не нагрузить компьютер разом.",
+      experimental_schema: z.number().int().min(0).max(600),
+      default: 20,
+    },
+  });
+  const store = createStore(bb.storage);
+  const machine = bb.hosts.experimental_client({ contract: hostContract });
+  // Processes are read on the machine bb runs on; threads of other machines are paused without them.
+  const hostId = async () => {
+    const { primaryHostId } = await bb.sdk.system.config();
+    if (primaryHostId === null) throw new Error("у сервера bb нет своей машины");
+    return primaryHostId;
+  };
+
+  const facts = new Map<string, { at: number; value: ThreadFacts | null }>();
+  async function thread(threadId: string): Promise<ThreadFacts | null> {
+    const cached = facts.get(threadId);
+    if (cached !== undefined && Date.now() - cached.at < FACTS_FRESH_MS) return cached.value;
+    let value: ThreadFacts | null = null;
+    try {
+      const found = await bb.sdk.threads.get({ threadId });
+      value = { id: threadId, title: found.title ?? found.titleFallback ?? "Без названия", parentId: found.parentThreadId };
+    } catch (error) {
+      if ((error as { status?: unknown }).status !== 404) throw error;
+    }
+    if (facts.size > 1_000) facts.clear();
+    facts.set(threadId, { at: Date.now(), value });
+    return value;
+  }
+
+  const running = async () => (await bb.sdk.threads.listRunning()).map((each) => each.id);
+  const scan = async () => machine.call("scan", {}, { hostId: await hostId() });
+  const end = async (jobs: { threadId: string; pid: number; startedAt: string }[]) =>
+    (await machine.call("end", { jobs: jobs.map(({ threadId, pid, startedAt }) => ({ threadId, pid, startedAt })) }, { hostId: await hostId() })).ended;
+
+  const pauser = createPauser({
+    store,
+    running,
+    thread,
+    scan,
+    end,
+    async stop(threadId) {
+      await bb.sdk.threads.stop({ threadId });
+    },
+    async goOn(threadId, text) {
+      const found = await bb.sdk.threads.get({ threadId });
+      if (found.archivedAt !== null) return;
+      // The agent never got this message: send it, instead of a note about work it has not begun.
+      if (found.failedTurn !== null && !found.failedTurn.inputAccepted) {
+        if (!found.failedTurn.retryQueued) await bb.sdk.threads.retry({ threadId, reason: "После паузы" });
+        return;
+      }
+      await bb.sdk.threads.send({ threadId, mode: "auto", input: [{ type: "text", text, mentions: [] }] });
+    },
+    recheck: () => bb.experimental_hooks.recheck("message.dispatch"),
+    busyCpu: async () => (await settings.get()).busyCpu,
+    resumeGapMs: async () => (await settings.get()).resumeGap * 1000,
+    changed: () => bb.realtime.publish(CHANGED, null),
+    warn: (text) => bb.log.warn(text),
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref()),
+    now: Date.now,
+  });
+
+  const automations = <T>(method: string, input: Record<string, string | number> | null, outputSchema: z.ZodType<T>) =>
+    bb.sdk.plugins.callRpc({ pluginId: "automations", method: `automations_${method}`, input, outputSchema });
+  const schedules = createSchedules({
+    store,
+    async list() {
+      try {
+        return readAutomations(await automations("overview", null, automationsSchema));
+      } catch (error) {
+        if ((error as { code?: unknown }).code === "plugin_not_running") return null;
+        throw error;
+      }
+    },
+    lastRun: async (target) => (await automations("runs", { ...target, limit: 1 }, runsSchema)).runs[0]?.startedAt ?? null,
+    async turn(on, target) {
+      await automations(on ? "resume" : "pause", target, z.unknown());
+    },
+    start: async (target, key) => (await automations("run", { ...target, idempotencyKey: key }, runSchema)).run.startedAt,
+    changed: () => bb.realtime.publish(CHANGED, null),
+    warn: (text) => bb.log.warn(text),
+    now: Date.now,
+  });
+
+  bb.experimental_hooks.on("message.dispatch", (ctx) => {
+    try {
+      const verdict = pauser.decide({
+        threadId: ctx.thread.id,
+        initiator: author(ctx.initiator, ctx.originPluginId),
+        senderThreadId: ctx.senderThreadId,
+        queued: ctx.queuedMessages.map(({ initiator, originPluginId, createdAt }) => ({ initiator: author(initiator, originPluginId), createdAt })),
+      });
+      return verdict === "wait" ? { action: "wait", reason: WAIT_REASON } : { action: "proceed" };
+    } catch (error) {
+      // bb refuses the message when a hook throws: a broken pause must not cut the user off from the threads.
+      bb.log.error(`could not decide about a message: ${error instanceof Error ? error.message : String(error)}`);
+      return { action: "proceed" };
+    }
+  });
+  bb.events.on("thread.active", ({ thread: { id } }) => pauser.onActive(id));
+  bb.events.on("message.dispatched", ({ entry }) => pauser.onDispatched(entry.threadId));
+  bb.events.on("thread.archived", ({ thread: { id } }) => pauser.forget(id));
+  bb.events.on("thread.deleted", ({ thread: { id } }) => pauser.forget(id));
+
+  bb.background.service("resume", {
+    async start(signal) {
+      void pauser.startDrain();
+      await new Promise<void>((resolve) => (signal.aborted ? resolve() : signal.addEventListener("abort", () => resolve(), { once: true })));
+      pauser.dispose();
+    },
+  });
+
+  bb.rpc.register(rpcContract, {
+    async overview() {
+      let problem: string | null = null;
+      const [ids, found, { busyCpu }, timed] = await Promise.all([
+        running(),
+        scan().catch((error: unknown) => {
+          problem = error instanceof Error ? error.message : String(error);
+          return null;
+        }),
+        settings.get(),
+        schedules.read(),
+      ]);
+      const known = new Map<string, ThreadFacts>();
+      let missing = [...new Set([...ids, ...(found?.jobs ?? []).map((job) => job.threadId)])];
+      // Parents too: a child is listed under the nearest one that is listed.
+      for (let level = 0; missing.length > 0 && level < 20; level++) {
+        const read = (await Promise.all(missing.map(thread))).filter((each) => each !== null);
+        for (const each of read) known.set(each.id, each);
+        missing = [...new Set(read.map((each) => each.parentId).filter((id) => id !== null))].filter((id) => !known.has(id));
+      }
+      return buildOverview({ running: ids, scan: found, facts: known, paused: store.rows(), schedules: timed.on, pausedSchedules: timed.paused, schedulesProblem: timed.problem, quietSince: store.hold().quiet?.since ?? null, busyCpu, problem, now: Date.now() });
+    },
+    state: () => ({ on: store.hold().quiet !== null || store.rows().length > 0 || store.schedules().length > 0 }),
+    async pause({ threadIds, scheduleIds, everything }) {
+      const [threads, timed] = await Promise.all([pauser.pause(threadIds, everything), schedules.pause(scheduleIds)]);
+      return { paused: threads.paused + timed.paused, failed: [...threads.failed, ...timed.failed] };
+    },
+    async resume({ threadIds }) {
+      const [resumed] = await Promise.all([pauser.resume(threadIds), threadIds === null ? schedules.resume(null) : null]);
+      return resumed;
+    },
+    async schedule({ id, action }) {
+      await (action === "resume" ? schedules.resume([id]) : schedules[action](id));
+      return null;
+    },
+    async endProcess(job) {
+      return { ended: (await end([job])).length > 0 };
+    },
+  });
+}

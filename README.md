@@ -32,6 +32,7 @@ git clone https://github.com/IAmDrozdov/bb-plugins.git ~/.bb/bb-plugins
 | [reply-forms](plugins/reply-forms) | Вопросы агента формой в ответе и HTML-отчёт прямо в чате |
 | [inline-vis-wide](plugins/inline-vis-wide) | HTML-превью на всё окно bb, озвучка и сохранение отчётов |
 | [project-notes](plugins/project-notes) | Короткая заметка у каждого проекта |
+| [pause](plugins/pause) | Пауза для всех тредов или выбранных: останавливает их, завершает процессы, которые грузят процессор, и потом продолжает по одному |
 | [new-subthread](plugins/new-subthread) | Плюс на строке треда: создать дочерний тред |
 | [mcp-sign-in](plugins/mcp-sign-in) | Кнопка входа рядом с предупреждением MCP-сервера |
 

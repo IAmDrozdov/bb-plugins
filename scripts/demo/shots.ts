@@ -1,6 +1,6 @@
 // Takes every plugin screenshot from the demo bb: node scripts/demo/shots.ts [plugin-id…]
-import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import type { Page } from "playwright";
@@ -82,6 +82,24 @@ const shots: Record<string, () => Promise<void>> = {
     await page.keyboard.type("Релиз в четверг, до 12:00.\nПеред выкладкой проверить оплату на тестовой карте.\nМакеты: папка «Корзина».");
     await settle();
     await shoot("project-notes", "note", { x: 0, y: 0, width: 760, height: 420 });
+  },
+  pause: async () => {
+    await home();
+    // A stand-in for tests a thread runs: the card finds it by the thread id in its environment.
+    const id = await page.locator('a[aria-label="Open Тёмная тема в профиле"]').getAttribute("data-sidebar-thread-id");
+    const script = join(demo, "work", "unit-tests.js");
+    writeFileSync(script, "const end = Date.now() + 60_000; while (Date.now() < end);");
+    const tests = spawn(process.execPath, [script], { env: { BB_THREAD_ID: id ?? "" }, stdio: "ignore" });
+    try {
+      await page.getByRole("button", { name: "Пауза", exact: true }).click();
+      await settle(7000);
+      await page.locator("[data-bb-pause] [data-unfold]").first().click();
+      await settle(1000);
+      await page.mouse.move(1270, 10);
+      await shoot("pause", "card", { x: 0, y: 200, width: 320, height: 600 });
+    } finally {
+      tests.kill("SIGKILL");
+    }
   },
   "new-subthread": async () => {
     await home();

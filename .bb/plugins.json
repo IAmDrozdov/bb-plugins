@@ -24,6 +24,10 @@
       "source": "./plugins/new-subthread"
     },
     {
+      "name": "pause",
+      "source": "./plugins/pause"
+    },
+    {
       "name": "project-notes",
       "source": "./plugins/project-notes"
     },
