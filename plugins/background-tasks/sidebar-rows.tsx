@@ -4,6 +4,8 @@ import { createPortal } from "react-dom";
 import { experimental_useSidebarThreads, useBbNavigate, useRpc, type PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { AnimatedHeight, DURATION_MS, EASE, useNow } from "./motion";
+import { toggleFold, useFolded } from "./fold";
+import { placeFold } from "./fold-button";
 import { requestOpen } from "./open-request";
 import type { rpcContract } from "./server";
 import type { RunningTask } from "./shared";
@@ -34,6 +36,18 @@ const CSS = `
 .bbt-icon svg, .bbt-icon [data-icon-root] { width: 14px; height: 14px; }
 .bbt-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
 .bbt-time { flex-shrink: 0; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--subtle-foreground, var(--muted-foreground)); }
+[data-bbt-title]:has(.bb-thread-title) { flex: 0 1 auto !important; }
+[data-bbt-title]:not(:has(.bb-thread-title)) ~ [data-bbt-fold] { display: none; }
+[data-bbt-fold] {
+  z-index: 10; display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; width: 20px; height: 20px;
+  margin: -2px 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; pointer-events: auto;
+}
+[data-bbt-fold]:not(.bb-sidebar-hover-actions) { position: relative; }
+[data-bbt-fold]:hover { background: var(--state-hover, var(--sidebar-accent)); }
+[data-bbt-fold]:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--sidebar-ring, var(--ring)); }
+[data-bbt-fold] svg { width: 12px; height: 12px; transition: transform 150ms ${EASE}; }
+[data-bbt-fold][aria-expanded="true"] svg { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { [data-bbt-fold] svg { transition: none; } }
 @media (pointer: coarse) { .bbt-row { height: 36px; font-size: 14px; } }
 @media (prefers-reduced-motion: reduce) { .bbt-row { transition: none; transform: none !important; } }
 `;
@@ -248,10 +262,23 @@ function TaskRows({ anchor, tasks }: { anchor: Anchor; tasks: readonly RunningTa
   });
   useLayoutEffect(() => placeAfter(host, anchor.row), [host, anchor.row]);
   const shown = useShown(tasks);
+  const folded = useFolded(anchor.threadId);
+  const collapsed = anchor.chevron ? anchor.collapsed : folded;
+  const fold = useRef<ReturnType<typeof placeFold>>(null);
+  useLayoutEffect(() => {
+    if (anchor.chevron) return;
+    const placed = placeFold(anchor.row, () => toggleFold(anchor.threadId));
+    fold.current = placed;
+    return () => {
+      placed?.remove();
+      fold.current = null;
+    };
+  }, [anchor.row, anchor.threadId, anchor.chevron]);
+  useLayoutEffect(() => fold.current?.update(folded), [folded, anchor.row, anchor.chevron]);
   const [fresh] = useState(() => tasks.length > 0 && tasks.every(isNew));
   const style = { "--bbt-indent": `${anchor.padding + LEVEL_PX}px`, "--bbt-line": `${anchor.padding + 8}px` } as CSSProperties;
   return createPortal(
-    <AnimatedHeight collapsed={anchor.collapsed || shown.every((each) => each.state === "leaving")} fromZero={fresh}>
+    <AnimatedHeight collapsed={collapsed || shown.every((each) => each.state === "leaving")} fromZero={fresh}>
       <div className="bbt-rows" style={style}>
         <span className="bbt-line" aria-hidden="true" />
         {shown.map((each) => (

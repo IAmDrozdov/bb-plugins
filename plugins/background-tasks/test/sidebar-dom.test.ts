@@ -4,6 +4,8 @@ import { useLayoutEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DURATION_MS } from "../motion";
 import type { RunningTask } from "../shared";
+import { toggleFold, useFolded } from "../fold";
+import { placeFold } from "../fold-button";
 import { findAnchors, placeAfter, repositionAll } from "../sidebar-dom";
 import { FADE_MS, useTracked } from "../sidebar-rows";
 import { INITIAL, parseParams, reduce, summaryOf } from "../task-tab";
@@ -21,7 +23,7 @@ function sidebar() {
           </div>
           <div class="children">
             <div data-sidebar-windowed-item="">
-              <div data-sidebar-rename-row="" style="padding-left: 32px"><a data-sidebar-thread-id="thr_child" href="#">Child</a></div>
+              <div data-sidebar-rename-row="" style="padding-left: 32px"><a data-sidebar-thread-id="thr_child" href="#">Child</a><span><span class="wrap"><span class="bb-thread-title">Child</span></span></span></div>
             </div>
           </div>
         </div>
@@ -74,6 +76,40 @@ describe("finding rows", () => {
     node.setAttribute("data-background-tasks", "thr_parent");
     placeAfter(node, anchor!.row)();
     expect(document.querySelectorAll("[data-sidebar-thread-id]")).toHaveLength(3);
+  });
+});
+
+describe("folding the rows of a thread without child threads", () => {
+  it("draws a chevron after the title that bb's own is not mistaken for", () => {
+    const [anchor] = findAnchors(new Set(["thr_child"]));
+    expect(anchor!.chevron).toBe(false);
+    const onToggle = vi.fn();
+    const onRow = vi.fn();
+    anchor!.row.addEventListener("click", onRow);
+    const fold = placeFold(anchor!.row, onToggle)!;
+    const button = anchor!.row.querySelector<HTMLButtonElement>("[data-bbt-fold]")!;
+    expect(button.previousElementSibling!.matches(".wrap[data-bbt-title]")).toBe(true);
+    fold.update(false);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    expect(findAnchors(new Set(["thr_child"]))[0]!.chevron).toBe(false);
+    button.click();
+    expect(onToggle).toHaveBeenCalledOnce();
+    expect(onRow).not.toHaveBeenCalled();
+    fold.update(true);
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    fold.remove();
+    expect(anchor!.row.querySelector("[data-bbt-fold], [data-bbt-title]")).toBeNull();
+    expect(findAnchors(new Set(["thr_parent"]))[0]!.chevron).toBe(true);
+  });
+
+  it("remembers what is folded", () => {
+    const { result } = renderHook(() => useFolded("thr_child"));
+    expect(result.current).toBe(false);
+    act(() => toggleFold("thr_child"));
+    expect(result.current).toBe(true);
+    expect(localStorage.getItem("bb.background-tasks.folded")).toContain("thr_child");
+    act(() => toggleFold("thr_child"));
+    expect(result.current).toBe(false);
   });
 });
 

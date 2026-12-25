@@ -9,13 +9,15 @@ export interface Anchor {
   /** The row's left padding, which grows by one step per tree level. */
   padding: number;
   collapsed: boolean;
+  /** bb draws a chevron of its own, which it does only for a thread with child threads. */
+  chevron: boolean;
 }
 
 const LIST = '[data-bb-plugin="thread-list"]';
 const LINK = "a[data-sidebar-thread-id]";
 const ROW = "[data-sidebar-rename-row]";
 /** The fold chevron: an expand toggle that is not a menu trigger. */
-const CHEVRON = "button[aria-expanded]:not([aria-haspopup])";
+const CHEVRON = "button[aria-expanded]:not([aria-haspopup]):not([data-bbt-fold])";
 
 function paddingOf(row: HTMLElement): number {
   const inline = Number.parseFloat(row.style.paddingLeft);
@@ -34,7 +36,7 @@ export function findAnchors(threadIds: ReadonlySet<string>, root: ParentNode = d
     const row = link.closest<HTMLElement>(ROW);
     if (row === null || row.closest(LIST) === null) continue;
     const chevron = row.querySelector<HTMLElement>(CHEVRON);
-    anchors.push({ threadId, row, padding: paddingOf(row), collapsed: chevron?.getAttribute("aria-expanded") === "false" });
+    anchors.push({ threadId, row, padding: paddingOf(row), collapsed: chevron?.getAttribute("aria-expanded") === "false", chevron: chevron !== null });
   }
   return anchors;
 }
@@ -44,7 +46,7 @@ export function sameAnchors(a: readonly Anchor[], b: readonly Anchor[]): boolean
     a.length === b.length &&
     a.every((anchor, index) => {
       const other = b[index]!;
-      return anchor.row === other.row && anchor.threadId === other.threadId && anchor.padding === other.padding && anchor.collapsed === other.collapsed;
+      return anchor.row === other.row && anchor.threadId === other.threadId && anchor.padding === other.padding && anchor.collapsed === other.collapsed && anchor.chevron === other.chevron;
     })
   );
 }
