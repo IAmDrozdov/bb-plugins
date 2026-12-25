@@ -1,6 +1,6 @@
 // The calendar's numbers: its measures, their color steps and the grid of weeks.
 import { dayDate, shiftDay } from "./day";
-import type { HeatView, Provider } from "./server";
+import type { HeatView, Scope } from "./server";
 
 export type HeatDay = HeatView["days"][number];
 export type Measure = "tokens" | "messages" | "sessions";
@@ -15,7 +15,8 @@ const STEPS: Record<Measure, Record<"claude" | "codex", [number, number, number,
   messages: { claude: [5, 15, 30, 60], codex: [5, 15, 30, 60] },
   sessions: { claude: [3, 6, 12, 25], codex: [3, 6, 12, 25] },
 };
-const family = (provider: Provider) => (provider === "codex" ? "codex" : "claude");
+/** Everything together takes the Claude steps, the wider ones. */
+const family = (provider: Scope) => (provider === "codex" ? "codex" : "claude");
 export const MEASURES: { id: Measure; title: string }[] = [
   { id: "tokens", title: "Токены" },
   { id: "messages", title: "Сообщения" },
@@ -30,7 +31,7 @@ export function valueOf(day: HeatDay | undefined, measure: Measure): number | nu
 }
 
 /** 0 for an empty day, else 1 to 5. */
-export function stepOf(value: number, measure: Measure, provider: Provider): number {
+export function stepOf(value: number, measure: Measure, provider: Scope): number {
   return value <= 0 ? 0 : 1 + STEPS[measure][family(provider)].filter((bound) => value >= bound).length;
 }
 
@@ -44,7 +45,7 @@ export const textOf = (value: number, measure: Measure) =>
   measure === "tokens" ? tokenText(value) : Math.round(value).toLocaleString("ru");
 
 /** What each color means, from step 1 to 5: «< 50M», «50M+», …. */
-export const legend = (measure: Measure, provider: Provider): string[] => {
+export const legend = (measure: Measure, provider: Scope): string[] => {
   const bounds = STEPS[measure][family(provider)];
   return [`< ${textOf(bounds[0], measure)}`, ...bounds.map((bound) => `${textOf(bound, measure)}+`)];
 };

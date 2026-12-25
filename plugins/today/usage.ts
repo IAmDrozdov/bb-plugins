@@ -21,9 +21,13 @@ const MATURE_PERCENT = 10;
 /** The calendar shows this many weeks, the current one included, as GitHub does. */
 export const HEAT_WEEKS = 53;
 
+/** What a view counts: one provider, or `all`, every provider that has a tab. */
+export const scopeSchema = z.enum([...providerSchema.options, "all"]);
+export type Scope = z.infer<typeof scopeSchema>;
+
 const appSchema = z.enum(["bb", "Claude Code", "Codex"]);
 export const usageViewSchema = z.object({
-  provider: providerSchema,
+  provider: scopeSchema,
   today: z.string(),
   from: z.string(),
   to: z.string(),
@@ -31,9 +35,17 @@ export const usageViewSchema = z.object({
     z.object({
       day: z.string(),
       tokens: z.number(),
-      /** Estimated share of the weekly limit, in percent; null without a limit reading. */
+      /** Estimated share of the weekly limit, in percent; null without a limit reading and for `all`. */
       pct: z.number().nullable(),
-      sessions: z.array(z.object({ id: z.string(), tokens: z.number(), pct: z.number().nullable() })),
+      sessions: z.array(
+        z.object({
+          id: z.string(),
+          tokens: z.number(),
+          pct: z.number().nullable(),
+          /** Sessions behind the entry, its child threads included; counted as in the calendar. */
+          count: z.number(),
+        }),
+      ),
     }),
   ),
   entities: z.array(
@@ -41,6 +53,8 @@ export const usageViewSchema = z.object({
       id: z.string(),
       name: z.string(),
       short: z.string(),
+      /** An id from `projects`. */
+      project: z.string(),
       /** Where the session opens; null for a second account's session outside bb, which no app can resume. */
       app: appSchema.nullable(),
       threadId: z.string().nullable(),
@@ -49,7 +63,8 @@ export const usageViewSchema = z.object({
       sessionId: z.string(),
     }),
   ),
-  limit: z.object({ usedPercent: z.number(), resetsAt: z.number(), observedAt: z.number() }).nullable(),
+  /** The projects of these days on all tabs, the biggest first and what ran outside bb last: the order gives the colors. */
+  projects: z.array(z.object({ id: z.string(), name: z.string() })),
   refreshedAt: z.number().nullable(),
   refreshing: z.object({ done: z.number(), total: z.number() }).nullable(),
   error: z.string().nullable(),
@@ -58,7 +73,7 @@ export const usageViewSchema = z.object({
 });
 export type UsageView = z.infer<typeof usageViewSchema>;
 export const heatViewSchema = z.object({
-  provider: providerSchema,
+  provider: scopeSchema,
   today: z.string(),
   /** Days with any usage, oldest first. */
   days: z.array(
@@ -88,6 +103,7 @@ export interface ReadResult {
 }
 export interface ThreadInfo {
   id: string;
+  projectId: string;
   title: string | null;
   parentThreadId: string | null;
   visibility: string;
@@ -97,6 +113,12 @@ export interface ThreadInfo {
   originPluginId: string | null;
   providerId: string;
   updatedAt: number;
+}
+export interface ProjectInfo {
+  id: string;
+  name: string;
+  /** Its folders. */
+  paths: string[];
 }
 export interface SecondAccount {
   dir: string;
@@ -122,6 +144,7 @@ export interface UsageDeps {
   };
   /** Every bb thread, hidden and archived ones included. */
   threads(): Promise<ThreadInfo[]>;
+  projects(): Promise<ProjectInfo[]>;
   /** The provider session ids a thread has run under. */
   identities(threadId: string): Promise<string[]>;
   /** The provider's all-models weekly window now; null when it reports none. */
@@ -137,9 +160,9 @@ export interface UsageDeps {
 }
 
 export interface Usage {
-  view(provider: Provider, to: string | null): Promise<UsageView>;
+  view(scope: Scope, to: string | null): Promise<UsageView>;
   /** Every day of the last HEAT_WEEKS weeks. */
-  heat(provider: Provider): Promise<HeatView>;
+  heat(scope: Scope): Promise<HeatView>;
   /** Starts a refresh unless one runs; progress and the end arrive through `changed`. False when one already ran. */
   refresh(): boolean;
   /** Resolves when the running refresh ends; for tests. */
@@ -161,6 +184,21 @@ export function shortName(name: string): string {
   return `${out || clean.slice(0, 14)}…`;
 }
 
+/** What ran in no bb project. */
+export const OUTSIDE = "outside";
+/** Claude Code names a session's log folder after its working folder, every other character than a letter or digit a dash. */
+const folderName = (path: string) => path.replace(/[^A-Za-z0-9]/g, "-");
+/** The project a log outside bb belongs to: run in the project's folder, or in a hidden one inside it (a worktree). */
+export function projectOfLog(path: string, projects: ProjectInfo[]): string {
+  const folder = /\/projects\/([^/]+)\//.exec(path)?.[1];
+  if (folder === undefined) return OUTSIDE;
+  let best = { id: OUTSIDE, length: 0 };
+  for (const project of projects)
+    for (const name of project.paths.map(folderName))
+      if (name.length > best.length && (folder === name || folder.startsWith(`${name}--`))) best = { id: project.id, length: name.length };
+  return best.id;
+}
+
 interface FileRow {
   path: string;
   size: number;
@@ -176,6 +214,11 @@ interface SessionRow {
   app_title: string | null;
   app_session_id: string | null;
   thread_id: string | null;
+}
+interface EntrySum {
+  tokens: number;
+  weighted: number;
+  members: Set<string>;
 }
 interface LimitRow {
   observed_at: number;
@@ -465,6 +508,30 @@ export function createUsage(deps: UsageDeps): Usage {
     return threadCache.threads;
   }
 
+  const projectCache: { at: number; projects: Promise<ProjectInfo[]> | null } = { at: 0, projects: null };
+  function projectList(): Promise<ProjectInfo[]> {
+    if (projectCache.projects === null || deps.now() - projectCache.at > 60_000) {
+      projectCache.at = deps.now();
+      projectCache.projects = deps.projects().catch((error: unknown) => {
+        deps.warn(`could not list projects: ${String(error)}`);
+        projectCache.projects = null;
+        return [];
+      });
+    }
+    return projectCache.projects;
+  }
+
+  /** The thread at the top of a family: the work a child thread was part of. */
+  function rootOf(thread: ThreadInfo, threads: Map<string, ThreadInfo>): ThreadInfo {
+    let root = thread;
+    for (let hops = 0; root.parentThreadId && hops < 20; hops++) {
+      const parent = threads.get(root.parentThreadId);
+      if (parent === undefined) break;
+      root = parent;
+    }
+    return root;
+  }
+
   /** The bb thread a session counts toward; a hidden worker counts toward the thread that started it. */
   function threadOf(row: { thread_id: string | null } | undefined, threads: Map<string, ThreadInfo>): ThreadInfo | undefined {
     let thread = row?.thread_id ? threads.get(row.thread_id) : undefined;
@@ -481,7 +548,15 @@ export function createUsage(deps: UsageDeps): Usage {
     thread.visibility === "hidden" ||
     (thread.parentThreadId !== null && thread.originPluginId === null && thread.originKind !== "fork");
 
-  async function heat(provider: Provider): Promise<HeatView> {
+  /** The providers a scope counts; a second account without its setting has no tab, so `all` leaves it out too. */
+  const providersIn = (scope: Scope, second: SecondAccount | null): Provider[] =>
+    scope === "all" ? providerSchema.options.filter((provider) => provider !== SECOND || second !== null) : [scope];
+  // A malformed setting shows as the refresh's error, not as a broken block.
+  const secondOrNull = () => deps.second().catch(() => null);
+  const marks = (values: unknown[]) => values.map(() => "?").join(", ");
+
+  async function heat(scope: Scope): Promise<HeatView> {
+    const providers = providersIn(scope, await secondOrNull());
     const today = localDay(new Date(deps.now()));
     const monday = shiftDay(today, -((dayDate(today).getDay() + 6) % 7));
     const start = Math.floor(dayDate(shiftDay(monday, -7 * (HEAT_WEEKS - 1))).getTime() / HOUR_MS);
@@ -494,9 +569,9 @@ export function createUsage(deps: UsageDeps): Usage {
                UNION ALL SELECT path, hour, 0, read_tokens, written_tokens, messages FROM usage_detail) u
          JOIN usage_files f ON f.path = u.path
          LEFT JOIN usage_sessions s ON s.provider = f.provider AND s.session_id = f.session_id
-         WHERE f.provider = ? AND u.hour >= ? GROUP BY f.session_id, u.hour`,
+         WHERE f.provider IN (${marks(providers)}) AND u.hour >= ? GROUP BY f.provider, f.session_id, u.hour`,
       )
-      .all(provider, start) as {
+      .all(...providers, start) as {
       session: string;
       thread_id: string | null;
       hour: number;
@@ -526,7 +601,7 @@ export function createUsage(deps: UsageDeps): Usage {
       if (sum) sum.messages -= 1;
     }
     return {
-      provider,
+      provider: scope,
       today,
       days: [...days]
         .filter(([, sum]) => sum.tokens > 0 || sum.messages > 0)
@@ -541,7 +616,9 @@ export function createUsage(deps: UsageDeps): Usage {
     };
   }
 
-  async function view(provider: Provider, to: string | null): Promise<UsageView> {
+  async function view(scope: Scope, to: string | null): Promise<UsageView> {
+    const second = await secondOrNull();
+    const providers = providersIn(scope, second);
     const today = localDay(new Date(deps.now()));
     const last = to === null || to > today ? today : to;
     const from = shiftDay(last, -(USAGE_DAYS - 1));
@@ -549,13 +626,16 @@ export function createUsage(deps: UsageDeps): Usage {
     const end = dayDate(shiftDay(last, 1)).getTime();
     const rows = db
       .prepare(
-        `SELECT f.session_id AS session, h.hour AS hour, SUM(h.tokens) AS tokens, SUM(h.weighted) AS weighted
+        `SELECT f.provider AS provider, f.session_id AS session, h.hour AS hour, MIN(f.path) AS path,
+                SUM(h.tokens) AS tokens, SUM(h.weighted) AS weighted
          FROM usage_hours h JOIN usage_files f ON f.path = h.path
-         WHERE f.provider = ? AND h.hour >= ? AND h.hour < ?
-         GROUP BY f.session_id, h.hour`,
+         WHERE f.provider IN (${marks(providers)}) AND h.hour >= ? AND h.hour < ?
+         GROUP BY f.provider, f.session_id, h.hour`,
       )
-      .all(provider, Math.floor(start / HOUR_MS), Math.ceil(end / HOUR_MS)) as {
+      .all(...providers, Math.floor(start / HOUR_MS), Math.ceil(end / HOUR_MS)) as {
+      provider: Provider;
       session: string;
+      path: string;
       hour: number;
       tokens: number;
       weighted: number;
@@ -563,15 +643,22 @@ export function createUsage(deps: UsageDeps): Usage {
 
     const sessions = new Map(
       (
-        db.prepare("SELECT * FROM usage_sessions WHERE provider = ?").all(provider) as SessionRow[]
-      ).map((row) => [row.session_id, row]),
+        db.prepare(`SELECT * FROM usage_sessions WHERE provider IN (${marks(providers)})`).all(...providers) as SessionRow[]
+      ).map((row) => [`${row.provider}:${row.session_id}`, row]),
     );
-    const threads = await threadsById();
+    const [threads, known] = await Promise.all([threadsById(), projectList()]);
+    const names = new Map(known.map((project) => [project.id, project.name]));
+    const projectOf = (thread: ThreadInfo | undefined, path: string) => {
+      const id = thread ? rootOf(thread, threads).projectId : projectOfLog(path, known);
+      return names.has(id) ? id : OUTSIDE;
+    };
     const entities = new Map<string, UsageEntity>();
-    const entityOf = (sessionId: string): string => {
-      const row = sessions.get(sessionId);
+    /** The entry a session counts toward, and the session itself as the calendar counts it. */
+    const entityOf = (provider: Provider, sessionId: string, path: string): { id: string; member: string } => {
+      const row = sessions.get(`${provider}:${sessionId}`);
       const own = row?.custom_title ?? row?.app_title ?? row?.ai_title ?? null;
-      const thread = threadOf(row, threads);
+      const counted = threadOf(row, threads);
+      const thread = counted && rootOf(counted, threads);
       const id = thread ? `thread:${thread.id}` : `session:${sessionId}`;
       if (!entities.has(id)) {
         const name = (thread?.title ?? own ?? "Сессия без названия").replace(/\s+/g, " ").trim();
@@ -579,23 +666,45 @@ export function createUsage(deps: UsageDeps): Usage {
           id,
           name,
           short: shortName(name),
+          project: projectOf(thread, path),
           app: thread ? "bb" : provider === "codex" ? "Codex" : provider === "claude-code" ? "Claude Code" : null,
           threadId: thread?.id ?? null,
           providerId: provider,
           sessionId: row?.app_session_id ?? sessionId,
         });
       }
-      return id;
+      return { id, member: counted?.id ?? sessionId };
     };
 
+    // All providers, so a project's color does not depend on the tab.
+    const all = providersIn("all", second);
+    const totals = new Map<string, number>();
+    for (const row of db
+      .prepare(
+        `SELECT MIN(f.path) AS path, s.thread_id AS thread_id, SUM(h.tokens) AS tokens
+         FROM usage_hours h JOIN usage_files f ON f.path = h.path
+         LEFT JOIN usage_sessions s ON s.provider = f.provider AND s.session_id = f.session_id
+         WHERE f.provider IN (${marks(all)}) AND h.hour >= ? AND h.hour < ?
+         GROUP BY f.provider, f.session_id`,
+      )
+      .all(...all, Math.floor(start / HOUR_MS), Math.ceil(end / HOUR_MS)) as { path: string; thread_id: string | null; tokens: number }[]) {
+      const id = projectOf(threadOf(row, threads), row.path);
+      totals.set(id, (totals.get(id) ?? 0) + row.tokens);
+    }
+    const projects = [...totals]
+      .sort((a, b) => Number(a[0] === OUTSIDE) - Number(b[0] === OUTSIDE) || b[1] - a[1])
+      .map(([id]) => ({ id, name: names.get(id) ?? "Вне bb" }));
+
     const rate = new Map<string, number | null>();
-    const days = new Map<string, Map<string, { tokens: number; weighted: number }>>();
+    const days = new Map<string, Map<string, EntrySum>>();
     for (const row of rows) {
       const day = localDay(new Date(row.hour * HOUR_MS));
-      if (!rate.has(day)) rate.set(day, rateAt(provider, dayDate(day).getTime() + 12 * HOUR_MS));
-      const byEntity = days.get(day) ?? new Map<string, { tokens: number; weighted: number }>();
-      const id = entityOf(row.session);
-      const sum = byEntity.get(id) ?? { tokens: 0, weighted: 0 };
+      // Each provider has a weekly limit of its own, so a share of several has no meaning.
+      if (!rate.has(day)) rate.set(day, scope === "all" ? null : rateAt(scope, dayDate(day).getTime() + 12 * HOUR_MS));
+      const byEntity = days.get(day) ?? new Map<string, EntrySum>();
+      const { id, member } = entityOf(row.provider, row.session, row.path);
+      const sum = byEntity.get(id) ?? { tokens: 0, weighted: 0, members: new Set<string>() };
+      if (row.tokens > 0) sum.members.add(member);
       sum.tokens += row.tokens;
       sum.weighted += row.weighted;
       byEntity.set(id, sum);
@@ -604,10 +713,10 @@ export function createUsage(deps: UsageDeps): Usage {
 
     const list: UsageView["days"] = [];
     for (let day = from; day <= last; day = shiftDay(day, 1)) {
-      const byEntity = days.get(day) ?? new Map<string, { tokens: number; weighted: number }>();
+      const byEntity = days.get(day) ?? new Map<string, EntrySum>();
       const dayRate = rate.get(day) ?? null;
       const daySessions = [...byEntity]
-        .map(([id, sum]) => ({ id, tokens: sum.tokens, pct: dayRate === null ? null : sum.weighted * dayRate }))
+        .map(([id, sum]) => ({ id, tokens: sum.tokens, pct: dayRate === null ? null : sum.weighted * dayRate, count: sum.members.size }))
         .filter((session) => session.tokens > 0)
         .sort((a, b) => b.tokens - a.tokens);
       list.push({
@@ -618,27 +727,18 @@ export function createUsage(deps: UsageDeps): Usage {
       });
     }
 
-    const latest = db
-      .prepare(
-        "SELECT observed_at, used_percent, resets_at FROM usage_limits WHERE provider = ? ORDER BY observed_at DESC LIMIT 1",
-      )
-      .get(provider) as Omit<LimitRow, "window_weighted"> | undefined;
     return {
-      provider,
+      provider: scope,
       today,
       from,
       to: last,
       days: list,
       entities: [...entities.values()],
-      limit:
-        latest === undefined
-          ? null
-          : { usedPercent: latest.used_percent, resetsAt: latest.resets_at, observedAt: latest.observed_at },
+      projects,
       refreshedAt: ((await deps.kv.get("usage.refreshedAt")) as number | undefined) ?? null,
       refreshing: running === null ? null : (progress ?? { done: 0, total: 0 }),
       error: lastError,
-      // A malformed setting shows as the refresh's error, not as a broken block.
-      second: (await deps.second().catch(() => null))?.title ?? null,
+      second: second?.title ?? null,
     };
   }
 

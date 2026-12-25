@@ -13,14 +13,14 @@ import { createDisk, diskViewSchema, type DiskDeps } from "./disk";
 import { layoutSchema } from "./disk-model";
 import { folderSchema, hostContract } from "./host-contract";
 import { createSystem, systemViewInputSchema, systemViewSchema } from "./system";
-import { createUsage, heatViewSchema, usageViewSchema, type SecondAccount, type ThreadInfo } from "./usage";
+import { createUsage, heatViewSchema, scopeSchema, usageViewSchema, type SecondAccount, type ThreadInfo } from "./usage";
 import { providerSchema, SECOND, type Provider } from "./usage-parse";
 
 export type { PrFix } from "./fixes";
 export type { PullRequest } from "./pull-requests";
 export type { ReportRun } from "./reports";
 export type { Todo } from "./todos";
-export type { HeatView, UsageEntity, UsageView } from "./usage";
+export type { HeatView, Scope, UsageEntity, UsageView } from "./usage";
 export type { DiskView } from "./disk";
 export type { SystemNode, SystemView } from "./system";
 export type { Provider } from "./usage-parse";
@@ -68,8 +68,8 @@ export const rpcContract = defineRpcContract({
     output: z.object({ hiddenRepos: z.array(z.string()) }),
   },
   prs_fix: { input: z.object({ url: z.string().min(1).max(500) }), output: z.object({ fix: prFixSchema }) },
-  usage_view: { input: z.object({ provider: providerSchema, to: daySchema }), output: usageViewSchema },
-  usage_heat: { input: z.object({ provider: providerSchema }), output: heatViewSchema },
+  usage_view: { input: z.object({ provider: scopeSchema, to: daySchema }), output: usageViewSchema },
+  usage_heat: { input: z.object({ provider: scopeSchema }), output: heatViewSchema },
   usage_refresh: { input: z.null(), output: z.object({ started: z.boolean() }) },
   disk_view: { input: z.null(), output: diskViewSchema },
   disk_refresh: { input: z.null(), output: z.object({ started: z.boolean() }) },
@@ -179,6 +179,7 @@ function usageSources(
           for (const thread of page)
             found.push({
               id: thread.id,
+              projectId: thread.projectId,
               title: thread.title,
               parentThreadId: thread.parentThreadId,
               visibility: thread.visibility,
@@ -191,6 +192,14 @@ function usageSources(
         }
       }
       return found;
+    },
+    async projects() {
+      return (await bb.sdk.projects.list({ includePersonal: true })).map(({ id, name, kind, sources }) => ({
+        id,
+        // bb's own name for threads started without a project.
+        name: kind === "personal" ? "Без проекта" : name,
+        paths: sources.flatMap((source) => (source.path ? [source.path] : [])),
+      }));
     },
     async identities(threadId: string) {
       const ids = new Set<string>();

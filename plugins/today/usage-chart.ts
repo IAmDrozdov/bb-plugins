@@ -1,10 +1,12 @@
-// The token chart: days as stacked columns; a click flips one column over and grows its sessions into bars.
+// The token chart: days as columns stacked by project; a click flips one column over and grows its threads into bars.
 // Drawn imperatively because every frame is an SVG rewrite.
 
 export interface ChartSession {
   id: string;
   tokens: number;
   pct: number | null;
+  /** Sessions behind it, child threads included. */
+  count: number;
 }
 export interface ChartDay {
   day: string;
@@ -17,12 +19,16 @@ export interface ChartEntity {
   short: string;
   /** The app the session opens in; empty when it opens nowhere. */
   app: string;
+  /** An id from the input's `projects`. */
+  project: string;
 }
 export interface ChartInput {
-  /** Provider and range; a new key returns the chart to the overview. */
+  /** Provider, or all of them, and range; a new key returns the chart to the overview. */
   key: string;
   days: ChartDay[];
   entities: Map<string, ChartEntity>;
+  /** In color order. */
+  projects: { id: string; name: string }[];
   today: string;
   /** A later window exists, so the range can move forward. */
   canForward: boolean;
@@ -42,47 +48,60 @@ export interface UsageChart {
 /** The id of the merged bar for the sessions past the first eleven of a day. */
 export const REST = "__rest";
 const MAX_BARS = 12;
-// Fixed categorical order; a slot follows a session, never its rank of the day. Literal classes so Tailwind emits them.
+// The biggest projects of the days shown get the slots, see `assignSlots`. The order keeps neighbours apart for color-blind
+// readers too. Literal classes so Tailwind emits them.
 const FILLS = [
   "fill-blue-500",
   "fill-orange-500",
   "fill-emerald-500",
+  "fill-violet-500",
   "fill-amber-500",
   "fill-pink-500",
-  "fill-green-600",
-  "fill-violet-500",
+  "fill-cyan-500",
+  "fill-rose-700",
+  "fill-lime-500",
+  "fill-fuchsia-700",
 ];
-const SWATCHES = ["bg-blue-500", "bg-orange-500", "bg-emerald-500", "bg-amber-500", "bg-pink-500", "bg-green-600", "bg-violet-500"];
-const OTHER_FILL = "fill-muted-foreground/40";
-const OTHER_SWATCH = "bg-muted-foreground/40";
-/** Sessions under this share of every day they ran stay grey. */
-const MIN_SHARE = 0.03;
-
+const SWATCHES = [
+  "bg-blue-500",
+  "bg-orange-500",
+  "bg-emerald-500",
+  "bg-violet-500",
+  "bg-amber-500",
+  "bg-pink-500",
+  "bg-cyan-500",
+  "bg-rose-700",
+  "bg-lime-500",
+  "bg-fuchsia-700",
+];
+/** The pale tint of projects past the palette and of the merged bar. */
+const OTHER_FILL = "ut-rest";
+const OTHER_SWATCH = "ut-rest";
 /**
- * Color index per day and session. A session keeps one color on every day where it holds MIN_SHARE;
- * sessions with the biggest share of a day pick first, and two sessions on one day never share a color.
+ * Gives the first projects a palette slot each. One that had a slot in `before` keeps it, so a project's color
+ * survives a step to other days; `before` is updated.
  */
-export function paint(days: { sessions: { id: string; tokens: number }[] }[]): Map<string, number>[] {
-  const peak = new Map<string, number>();
-  const daysOf = new Map<string, number[]>();
-  days.forEach((day, i) => {
-    const total = day.sessions.reduce((sum, session) => sum + session.tokens, 0);
-    for (const session of day.sessions) {
-      const share = total ? session.tokens / total : 0;
-      if (share < MIN_SHARE) continue;
-      peak.set(session.id, Math.max(peak.get(session.id) ?? 0, share));
-      daysOf.set(session.id, [...(daysOf.get(session.id) ?? []), i]);
-    }
-  });
-  const colors = days.map(() => new Map<string, number>());
-  for (const [id] of [...peak.entries()].sort((a, b) => b[1] - a[1])) {
-    const on = daysOf.get(id) ?? [];
-    const taken = new Set(on.flatMap((d) => [...(colors[d]?.values() ?? [])]));
-    const color = FILLS.findIndex((_, c) => !taken.has(c));
-    if (color >= 0) for (const d of on) colors[d]?.set(id, color);
+export function assignSlots(projects: { id: string }[], before: Map<string, number>): Map<string, number> {
+  const slots = new Map<string, number>();
+  const taken = new Set<number>();
+  const named = projects.slice(0, FILLS.length);
+  for (const { id } of named) {
+    const slot = before.get(id);
+    if (slot === undefined || taken.has(slot)) continue;
+    slots.set(id, slot);
+    taken.add(slot);
   }
-  return colors;
+  for (const { id } of named) {
+    if (slots.has(id)) continue;
+    const free = FILLS.findIndex((_, slot) => !taken.has(slot));
+    slots.set(id, free);
+    taken.add(free);
+  }
+  for (const [id, slot] of slots) before.set(id, slot);
+  return slots;
 }
+/** Projects a day's tooltip names. */
+const TIP_ROWS = 8;
 const PACE = 100 / 7;
 
 interface Piece {
@@ -90,14 +109,28 @@ interface Piece {
   tokens: number;
   pct: number | null;
   /** Sessions merged into the REST bar. */
-  merged?: ChartSession[];
-  /** Palette index; none for grey. */
+  merged?: Piece[];
+  count: number;
+  project: string;
+  /** Palette index; none past the palette. */
+  color?: number;
+}
+/** A project's part of a day. */
+interface Block {
+  project: string;
+  tokens: number;
+  pct: number | null;
   color?: number;
 }
 interface Day {
   date: Date;
   pieces: Piece[];
-  count: number;
+  blocks: Block[];
+}
+interface Slice {
+  offset: number;
+  size: number;
+  color?: number;
 }
 
 const icon = (path: string, size = 16) =>
@@ -178,16 +211,20 @@ const CSS = `
 .ut-sessions b { position:absolute; left:50%; transform:translateX(-50%); font-size:12px; font-weight:600; white-space:nowrap }
 .ut-targets { display:flex; bottom:-41px !important }
 .ut-targets button { flex:1; min-width:0; border-radius:5px; outline-offset:0; touch-action:manipulation }
-.ut-key { padding-top:12px; border-top:1px solid color-mix(in srgb,currentColor 10%,transparent); display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); grid-template-rows:repeat(2,16px); gap:8px 16px; font-size:12px; line-height:16px }
+.ut-key { padding-top:12px; border-top:1px solid color-mix(in srgb,currentColor 10%,transparent); display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); grid-auto-rows:16px; gap:8px 16px; font-size:12px; line-height:16px }
 .ut-key div { display:flex; align-items:center; gap:6px; min-width:0 }
 .ut-key i { width:9px; height:9px; border-radius:3px; flex:none }
 .ut-key span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .ut-tip { position:absolute; pointer-events:none; z-index:4; padding:10px 12px; border-radius:11px; font-size:12px; max-width:min(280px,98%) }
 .ut-tip strong { display:block; line-height:1.3; font-weight:600 }
 .ut-tip span { display:block; margin-top:3px }
+.ut-tip .ut-row { display:flex; align-items:center }
+.ut-tip .ut-row b { margin-left:auto; padding-left:14px; font-weight:500 }
+.ut-tip .ut-row.ut-on { font-weight:650 }
 .ut-tip .ut-go { margin-top:7px; font-weight:550 }
 .ut-list { display:none }
-.ut-tip i { display:inline-block; margin-right:5px; width:9px; height:9px; border-radius:3px }
+.ut-rest { --rest:color-mix(in oklab,var(--color-blue-500,#3b82f6) 32%,var(--background,Canvas)); fill:var(--rest); background:var(--rest) }
+.ut-tip i { display:inline-block; flex:none; margin-right:5px; width:9px; height:9px; border-radius:3px }
 `;
 let cssInjected = false;
 function injectCss() {
@@ -240,7 +277,10 @@ export function createUsageChart(root: HTMLElement, handlers: ChartHandlers): Us
   let days: Day[] = [];
   let entities = new Map<string, ChartEntity>();
   const appOf = (id: string) => (id === REST ? "" : (entities.get(id)?.app ?? ""));
-  let legendDay: number | null = null;
+  let projects: ChartInput["projects"] = [];
+  let rank = new Map<string, number>();
+  let slots = new Map<string, number>();
+  const slotsBefore = new Map<string, number>();
   let shownKey = "";
   let today = "";
   let canForward = false;
@@ -251,7 +291,7 @@ export function createUsageChart(root: HTMLElement, handlers: ChartHandlers): Us
   let limit = 1;
   let dayLimits: number[] = [];
   let width = 0, height = 0, pitch = 0, barWidth = 0;
-  let columns: { x: number; h: number; pieces: { id: string; value: number; offset: number; size: number; color?: number }[] }[] = [];
+  let columns: { x: number; h: number; blocks: (Slice & { project: string })[]; pieces: (Slice & { value: number })[] }[] = [];
   let progress = 0, direction = 0, frame = 0;
   let mode = "", currentDay = -1, tickKey = "";
 
@@ -263,9 +303,12 @@ export function createUsageChart(root: HTMLElement, handlers: ChartHandlers): Us
     piece.id === REST ? `Ещё ${sessionCount(piece.merged?.length ?? 0)}` : (entities.get(piece.id)?.name ?? "Сессия");
   const shortOf = (piece: Piece) =>
     piece.id === REST ? `Ещё ${piece.merged?.length ?? 0}` : (entities.get(piece.id)?.short ?? "Сессия");
+  const projectName = (id: string) => projects[rank.get(id) ?? -1]?.name ?? "Прочее";
   const label = (v: number) => (tokens ? tokenLabel(v) : `${decimal(v)}%`);
   const both = (piece: { tokens: number; pct: number | null }) =>
     exactTokens(piece.tokens) + (piece.pct === null ? "" : ` · ≈${decimal(piece.pct)}% недели`);
+  /** A thread's bar holds its child threads too. */
+  const family = (piece: { count: number }) => (piece.count > 1 ? `${sessionCount(piece.count)} вместе с дочерними` : "");
   const dateOf = (i: number) => shortDate.format((days[i] as Day).date);
   const scale = () => (zoom && days[selected]?.pieces.length ? (dayLimits[selected] ?? limit) : limit);
 
@@ -275,28 +318,38 @@ export function createUsageChart(root: HTMLElement, handlers: ChartHandlers): Us
     canForward = input.canForward;
     pctAvailable = input.days.every((day) => day.tokens === 0 || day.pct !== null) && input.days.some((d) => d.pct !== null);
     if (!pctAvailable) tokens = true;
-    const colors = paint(input.days);
-    days = input.days.map((day, i) => {
-      const tint = colors[i] as Map<string, number>;
-      // Bottom to top in the column is left to right among the bars: colored sessions first, then the grey ones.
+    projects = input.projects;
+    rank = new Map(projects.map((project, i) => [project.id, i]));
+    slots = assignSlots(projects, slotsBefore);
+    const order = (a: { project: string }, b: { project: string }) => (rank.get(a.project) ?? Infinity) - (rank.get(b.project) ?? Infinity);
+    days = input.days.map((day) => {
       const sorted: Piece[] = day.sessions
-        .map((session) => ({ ...session, color: tint.get(session.id) }))
-        .sort((a, b) => Number(b.color !== undefined) - Number(a.color !== undefined) || b.tokens - a.tokens);
-      let pieces: Piece[] = sorted;
-      if (sorted.length > MAX_BARS) {
-        const rest = sorted.slice(MAX_BARS - 1);
-        pieces = [
-          ...sorted.slice(0, MAX_BARS - 1),
-          {
-            id: REST,
-            tokens: rest.reduce((sum, s) => sum + s.tokens, 0),
-            pct: day.pct === null ? null : rest.reduce((sum, s) => sum + (s.pct ?? 0), 0),
-            merged: rest,
-          },
-        ];
+        .map((session) => {
+          const project = entities.get(session.id)?.project ?? "";
+          return { ...session, project, color: slots.get(project) };
+        })
+        .sort((a, b) => b.tokens - a.tokens);
+      const byProject = new Map<string, Block>();
+      for (const { project, color, tokens: own, pct } of sorted) {
+        const block = byProject.get(project) ?? { project, color, tokens: 0, pct: day.pct === null ? null : 0 };
+        block.tokens += own;
+        if (block.pct !== null) block.pct += pct ?? 0;
+        byProject.set(project, block);
       }
-      const greys = pieces.filter((piece) => piece.color === undefined).length;
-      return { date: fromDay(day.day), pieces, count: pieces.length - greys + Math.min(1, greys) };
+      // Bottom to top in the column is left to right among the bars: by project, the merged bar last.
+      const shown = sorted.length > MAX_BARS ? sorted.slice(0, MAX_BARS - 1) : sorted;
+      const rest = sorted.slice(shown.length);
+      const pieces = [...shown].sort((a, b) => order(a, b) || b.tokens - a.tokens);
+      if (rest.length > 0)
+        pieces.push({
+          id: REST,
+          tokens: rest.reduce((sum, s) => sum + s.tokens, 0),
+          pct: day.pct === null ? null : rest.reduce((sum, s) => sum + (s.pct ?? 0), 0),
+          count: rest.reduce((sum, s) => sum + s.count, 0),
+          project: REST,
+          merged: rest,
+        });
+      return { date: fromDay(day.day), pieces, blocks: [...byProject.values()].sort(order) };
     });
     if (selected >= days.length) selected = days.length - 1;
   }
@@ -331,7 +384,7 @@ export function createUsageChart(root: HTMLElement, handlers: ChartHandlers): Us
       })
       .join("");
     const total = dayValue(day);
-    $("summary").innerHTML = `<b class="text-foreground">${tokens ? `${decimal(total)} млн` : `≈${label(total)}`}</b> · ${sessionCount(day.pieces.reduce((n, p) => n + (p.merged?.length ?? 1), 0))}`;
+    $("summary").innerHTML = `<b class="text-foreground">${tokens ? `${decimal(total)} млн` : `≈${label(total)}`}</b> · ${sessionCount(countOf(day))}`;
     if (!day.pieces.length) $("summary").textContent = "За этот день сессий нет.";
     $("metric").innerHTML = (tokens ? "Токены" : "% лимита") + SWAP;
     $("metric").title = tokens ? "Показать долю недельного лимита" : "Показать токены";
@@ -369,6 +422,21 @@ export function createUsageChart(root: HTMLElement, handlers: ChartHandlers): Us
     if (path.style.filter !== filter) path.style.filter = filter;
   }
 
+  /** Lays parts on top of each other to the height `h`, a gap between two projects. */
+  function stack<T extends { project: string; tokens: number; pct: number | null; color?: number }>(parts: T[], h: number) {
+    const total = parts.reduce((sum, part) => sum + value(part), 0);
+    const breaks = parts.filter((part, j) => j > 0 && part.project !== parts[j - 1]!.project).length;
+    const gap = Math.min(1.6, (h * 0.1) / (breaks + 1));
+    let offset = 0;
+    return parts.map((part, j) => {
+      if (j > 0 && part.project !== parts[j - 1]!.project) offset += gap;
+      const size = total ? ((h - gap * breaks) * value(part)) / total : 0;
+      const slice = { project: part.project, value: value(part), offset, size, color: part.color };
+      offset += size;
+      return slice;
+    });
+  }
+
   function layout() {
     width = plot.clientWidth;
     height = plot.clientHeight;
@@ -377,20 +445,8 @@ export function createUsageChart(root: HTMLElement, handlers: ChartHandlers): Us
     pitch = width / days.length;
     barWidth = Math.min(64, pitch * 0.5);
     columns = days.map((day, i) => {
-      const total = dayValue(day);
-      const h = (height * total) / limit;
-      const gap = Math.min(1.6, (h * 0.1) / Math.max(1, day.count));
-      const ink = Math.max(0, h - gap * (day.count - 1));
-      let offset = 0;
-      const pieces = day.pieces.map((piece, j) => {
-        const previous = day.pieces[j - 1];
-        if (previous && (piece.color !== undefined || previous.color !== undefined)) offset += gap;
-        const size = total ? (ink * value(piece)) / total : 0;
-        const part = { id: piece.id, value: value(piece), offset, size, color: piece.color };
-        offset += size;
-        return part;
-      });
-      return { x: pitch * (i + 0.5), h, pieces };
+      const h = (height * dayValue(day)) / limit;
+      return { x: pitch * (i + 0.5), h, blocks: stack(day.blocks, h), pieces: stack(day.pieces, h) };
     });
     $("dates").innerHTML = days
       .map(
@@ -403,14 +459,12 @@ export function createUsageChart(root: HTMLElement, handlers: ChartHandlers): Us
     marks.innerHTML =
       '<g data-r="overview">' +
       columns
-        .map(({ x, h, pieces }) => {
-          const other = pieces.find((piece) => piece.color === undefined);
-          const stack = pieces.filter((piece) => piece.color !== undefined);
-          if (other) stack.push({ ...other, size: h - other.offset });
-          return `<g>${stack
-            .map(({ color, size, offset }, j) => `<path class="${fill(color)}" d="${barPath(x, height - offset, barWidth, size, j === stack.length - 1 ? 4 : 0)}"/>`)
-            .join("")}</g>`;
-        })
+        .map(
+          ({ x, blocks }) =>
+            `<g>${blocks
+              .map(({ color, size, offset }, j) => `<path class="${fill(color)}" d="${barPath(x, height - offset, barWidth, size, j === blocks.length - 1 ? 4 : 0)}"/>`)
+              .join("")}</g>`,
+        )
         .join("") +
       '</g><g class="ut-moving" data-r="moving"></g>';
     tickKey = "";
@@ -426,7 +480,8 @@ export function createUsageChart(root: HTMLElement, handlers: ChartHandlers): Us
   // Rotation about X by 180°. Depth and an end face keep the column visible at 90°.
   const turnEnd = 0.32;
   const lift = (h: number) => Math.min(30, (height - h) * 0.45 + 4);
-  function flip({ x, h, pieces }: (typeof columns)[number], t: number) {
+  // The column turns as it stood, by project; its threads part only after the turn.
+  function flip({ x, h, blocks }: (typeof columns)[number], t: number) {
     const angle = Math.PI * smooth(t);
     const sin = Math.sin(angle), cos = Math.cos(angle);
     const cy = height - h / 2 - lift(h) * smooth(t, 0, 0.8) - 6 * sin;
@@ -438,12 +493,12 @@ export function createUsageChart(root: HTMLElement, handlers: ChartHandlers): Us
     const face = ([a, aw]: [number, number], [b, bw]: [number, number]) =>
       `M${x - aw} ${a}h${2 * aw}L${x + bw} ${b}h${-2 * bw}Z`;
     const z = cos > 0 ? depth : -depth;
-    pieces.forEach(({ offset, size, color }, k) =>
+    blocks.forEach(({ offset, size, color }, k) =>
       paintPath(k, face(project(h / 2 - offset, z), project(h / 2 - offset - size, z)), fill(color)));
-    const first = pieces[0];
-    if (first) paintPath(pieces.length, face(project(h / 2, depth), project(h / 2, -depth)),
+    const first = blocks[0];
+    if (first) paintPath(blocks.length, face(project(h / 2, depth), project(h / 2, -depth)),
       fill(first.color), `brightness(${1 - 0.22 * sin})`);
-    return pieces.length + (first ? 1 : 0);
+    return blocks.length + (first ? 1 : 0);
   }
 
   function spread({ x, h, pieces }: (typeof columns)[number], p: number) {
@@ -488,7 +543,7 @@ export function createUsageChart(root: HTMLElement, handlers: ChartHandlers): Us
       title.textContent = nameOf(session) + (app ? " · " + app + " ↗" : "");
       const info = document.createElement("small");
       info.className = "text-muted-foreground";
-      info.textContent = both(session);
+      info.textContent = [session.merged ? "" : projectName(session.project), both(session), family(session)].filter(Boolean).join(" · ");
       element.append(title, info);
     };
     const rows = day.pieces.map((piece, i) => {
@@ -545,13 +600,12 @@ export function createUsageChart(root: HTMLElement, handlers: ChartHandlers): Us
         : days
             .map((item, i) => `<button type="button" data-index="${i}" aria-label="${dateOf(i)}, ${escape(both(totalOf(item)))}, раскрыть сессии"></button>`)
             .join("");
-    legendDay = day || moving ? selected : null;
-    renderKey();
     if (transfer) ((day || moving ? $("back") : targets.children[selected]) as HTMLElement | undefined)?.focus({ preventScroll: true });
   }
 
+  const countOf = (day: Day) => day.pieces.reduce((n, piece) => n + piece.count, 0);
   function totalOf(day: Day) {
-    const pct = day.pieces.every((piece) => piece.pct !== null) ? day.pieces.reduce((s, p) => s + (p.pct ?? 0), 0) : null;
+    const pct = day.pieces.length > 0 && day.pieces.every((piece) => piece.pct !== null) ? day.pieces.reduce((s, p) => s + (p.pct ?? 0), 0) : null;
     return { tokens: day.pieces.reduce((s, p) => s + p.tokens, 0), pct };
   }
 
@@ -620,42 +674,18 @@ export function createUsageChart(root: HTMLElement, handlers: ChartHandlers): Us
         });
   }
 
-  /** The legend names the colors of one day, or the biggest session of each color in the window. */
+  /** The projects of the days shown; the ones past the palette share an entry. */
   function renderKey() {
-    let entries: { id: string; color: number }[];
-    let grey: boolean;
-    const day = legendDay === null ? undefined : days[legendDay];
-    if (day) {
-      entries = day.pieces.flatMap((piece) => (piece.color === undefined ? [] : [{ id: piece.id, color: piece.color }]));
-      grey = entries.length < day.pieces.length;
-    } else {
-      const totals = new Map<string, { id: string; color: number; tokens: number }>();
-      for (const item of days)
-        for (const piece of item.pieces)
-          if (piece.color !== undefined) {
-            const entry = totals.get(piece.id) ?? { id: piece.id, color: piece.color, tokens: 0 };
-            entry.tokens += piece.tokens;
-            totals.set(piece.id, entry);
-          }
-      const byColor = new Map<number, { id: string; color: number }>();
-      for (const entry of [...totals.values()].sort((a, b) => b.tokens - a.tokens))
-        if (!byColor.has(entry.color)) byColor.set(entry.color, entry);
-      entries = [...byColor.values()].sort((a, b) => a.color - b.color);
-      grey = true;
-    }
-    $("key").innerHTML = [...entries, ...(grey ? [{ id: "", color: undefined }] : [])]
-      .map(({ id, color }) => {
-        const entity = entities.get(id);
-        return `<div title="${escape(entity?.name ?? "Остальные сессии")}"><i class="${swatch(color)}"></i><span>${escape(entity?.name ?? "Прочее")}</span></div>`;
-      })
+    const present = new Set(days.flatMap((day) => day.blocks.map((block) => block.project)));
+    const named = projects.flatMap(({ id, name }) => (present.has(id) && slots.has(id) ? [{ name, color: slots.get(id) }] : []));
+    if (named.length < present.size || days.some((day) => day.pieces.some((piece) => piece.merged)))
+      named.push({ name: "Прочее", color: undefined });
+    $("key").innerHTML = named
+      .map(({ name, color }) => `<div title="${escape(name)}"><i class="${swatch(color)}"></i><span>${escape(name)}</span></div>`)
       .join("");
   }
 
   function hideTip() {
-    if (mode === "days" && legendDay !== null) {
-      legendDay = null;
-      renderKey();
-    }
     tip.hidden = true;
     for (const el of Array.from($("sessions").children)) el.classList.remove("ut-hl");
   }
@@ -670,23 +700,21 @@ export function createUsageChart(root: HTMLElement, handlers: ChartHandlers): Us
     const x = pointer && event ? event.clientX - rect.x : (width * (i + 0.5)) / targets.children.length;
     const y = pointer && event ? event.clientY - rect.y : height / 2;
     const hit = height - y;
-    let section: Piece | undefined;
-    if (inDay) section = day.pieces[i];
-    else {
-      const struck = columns[i]?.pieces.find((piece) => hit >= piece.offset && hit <= piece.offset + piece.size);
-      section = struck === undefined ? undefined : day.pieces.find((piece) => piece.id === struck.id);
-    }
-    if (!inDay && legendDay !== i) {
-      legendDay = i;
-      renderKey();
-    }
+    const section = inDay ? day.pieces[i] : undefined;
+    const struck = inDay ? undefined : columns[i]?.blocks.find((block) => hit >= block.offset && hit <= block.offset + block.size)?.project;
     const total = totalOf(day);
-    let html = `<strong>${inDay && section ? escape(nameOf(section)) : `${dateOf(i)} · ${sessionCount(day.pieces.reduce((n, p) => n + (p.merged?.length ?? 1), 0))}`}</strong><span class="text-muted-foreground">${escape(both(inDay && section ? section : total))}</span>`;
+    const share = (part: { tokens: number }) => `${decimal(total.tokens ? (part.tokens / total.tokens) * 100 : 0)}%`;
+    let html = `<strong>${section ? escape(nameOf(section)) : `${dateOf(i)} · ${sessionCount(countOf(day))}`}</strong><span class="text-muted-foreground">${escape(both(section ?? total))}</span>`;
     if (section) {
-      const share = `${decimal(total.tokens ? (section.tokens / total.tokens) * 100 : 0)}% токенов дня`;
-      html += inDay
-        ? `<span class="text-muted-foreground">${share}</span>`
-        : `<span class="text-muted-foreground"><i class="${swatch(section.color)}"></i>${escape(nameOf(section))} · ${share}</span>`;
+      const where = section.merged ? "" : `<i class="${swatch(section.color)}"></i>${escape(projectName(section.project))} · `;
+      html += `<span class="text-muted-foreground">${where}${share(section)} токенов дня</span>`;
+      if (!section.merged && family(section)) html += `<span class="text-muted-foreground">${family(section)}</span>`;
+    } else {
+      const biggest = [...day.blocks].sort((a, b) => b.tokens - a.tokens);
+      const rows = biggest.filter((block, k) => k < TIP_ROWS || block.project === struck);
+      for (const block of rows)
+        html += `<span class="ut-row${block.project === struck ? " ut-on" : ""}"><i class="${swatch(block.color)}"></i>${escape(projectName(block.project))}<b>${share(block)}</b></span>`;
+      if (biggest.length > rows.length) html += `<span class="text-muted-foreground">и ещё ${biggest.length - rows.length}</span>`;
     }
     if (inDay && section) {
       for (const [k, el] of Array.from($("sessions").children).entries()) el.classList.toggle("ut-hl", i === k);

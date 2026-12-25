@@ -8,36 +8,34 @@ import { HeatCalendar } from "./heat-calendar";
 import { MEASURES, type Measure } from "./heat";
 import { message, useLoad } from "./live";
 import { Placeholder, Problem, Section, Segmented, useStored } from "./section";
-import type { Provider, rpcContract, UsageView } from "./server";
+import type { rpcContract, Scope, UsageView } from "./server";
 import { useOpenSession } from "./session-link";
 import { createUsageChart, type ChartEntity, type UsageChart } from "./usage-chart";
 
-const PROVIDERS: { id: Provider; title: string }[] = [
+const ALL: Scope = "all";
+const PROVIDERS: { id: Scope; title: string }[] = [
+  { id: ALL, title: "Все" },
   { id: "claude-code", title: "Claude Code" },
   { id: "codex", title: "Codex" },
 ];
 const VIEWS = { chart: "По дням", heat: "Календарь" };
 const clock = new Intl.DateTimeFormat("ru", { hour: "2-digit", minute: "2-digit" });
-const resetDay = new Intl.DateTimeFormat("ru", { weekday: "short", day: "numeric", month: "short" });
 
-/** The line under the title: progress, or when the data was read and the limit as it stood then. */
+/** The line under the title: progress, or when the data was read. */
 function note(data: UsageView | null): string | null {
   if (data === null) return null;
   if (data.refreshing !== null) {
     const { done, total } = data.refreshing;
     return total > 0 ? `Читаю логи… ${Math.min(99, Math.floor((done / total) * 100))}%` : "Читаю логи…";
   }
-  if (data.refreshedAt === null) return "Ещё не обновлялось";
-  const parts = [`обновлено в ${clock.format(data.refreshedAt)}`];
-  if (data.limit !== null)
-    parts.push(`неделя ${Math.round(data.limit.usedPercent)}%, сброс ${resetDay.format(data.limit.resetsAt)}`);
-  return parts.join(" · ");
+  return data.refreshedAt === null ? "Ещё не обновлялось" : `обновлено в ${clock.format(data.refreshedAt)}`;
 }
 
 export function UsageCard({ className }: { className?: string }) {
   const rpc = useRpc<typeof rpcContract>();
   const [providerValue, setProvider] = useStored("today.usage.provider", "claude-code");
-  const provider: Provider = providerValue === "codex" || providerValue === "claude-second" ? providerValue : "claude-code";
+  const provider: Scope =
+    providerValue === ALL || providerValue === "codex" || providerValue === "claude-second" ? providerValue : "claude-code";
   const [metric, setMetric] = useStored("today.usage.metric", "pct");
   const [to, setTo] = useState<string | null>(null);
   const { data, error, reload } = useLoad(() => rpc.call("usage_view", { provider, to }), `${provider}:${to ?? ""}`);
@@ -113,10 +111,10 @@ export function UsageCard({ className }: { className?: string }) {
   useEffect(() => {
     if (data === null || chart.current === null) return;
     const entities = new Map<string, ChartEntity>(
-      data.entities.map((entity) => [entity.id, { name: entity.name, short: entity.short, app: entity.app ?? "" }]),
+      data.entities.map((entity) => [entity.id, { name: entity.name, short: entity.short, app: entity.app ?? "", project: entity.project }]),
     );
     chart.current.update(
-      { key: `${data.provider}:${data.from}`, days: data.days, entities, today: data.today, canForward: data.to < data.today },
+      { key: `${data.provider}:${data.from}`, days: data.days, entities, projects: data.projects, today: data.today, canForward: data.to < data.today },
       metric === "tokens",
     );
     const wanted = opening.current;
@@ -213,7 +211,7 @@ export function UsageCard({ className }: { className?: string }) {
         </>
       ) : null}
       {!heatShown && data !== null && data.refreshedAt !== null && empty && !refreshing ? (
-        <Placeholder>За эти дни сессий {providerTitle} нет.</Placeholder>
+        <Placeholder>За эти дни сессий {provider === ALL ? "" : `${providerTitle} `}нет.</Placeholder>
       ) : null}
       <div className="today-chart min-w-0" hidden={heatShown || data === null || data.refreshedAt === null || empty}>
         <div ref={chartRoot} />

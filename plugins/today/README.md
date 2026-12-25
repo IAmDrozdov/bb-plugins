@@ -8,7 +8,7 @@ A page in bb's navigation, titled «Dashboard», with six blocks for the working
 | Стендап | Empty until «Собрать стендап» is clicked. The click runs the standup command in a hidden agent thread and the window fills with the thread's last reply. The next day it is empty again. | A thread spawned in the chosen project; the run is kept under the key `standup`. |
 | Second report | A tab named by `secondReportTitle`; it runs `secondReportCommand` and has the same controls and daily reset as «Стендап». Without both settings there is no tab. | A separate thread in the same project, stored under `secondReport`. |
 | Мои PR | Open pull requests of the account `gh` is signed in as: draft, conflicts, CI and review state, last update. | `gh api graphql` on this machine, re-read at most every two minutes or on «Обновить». |
-| Токены и лимиты | Tokens and the share of the weekly limit spent per day over 14 days, each day split by session; a click on a day opens its sessions as bars. «Календарь» shows a year of days as squares, see "The calendar". A tab per provider: Claude Code, Codex and, when `secondClaudeDir` is set, a second Claude Code account. | Claude Code and Codex logs on the primary host, read only on the block's «Обновить». See "How token usage is counted". |
+| Токены и лимиты | Tokens and the share of the weekly limit spent per day over 14 days, each day split by project; a click on a day opens its threads as bars. «Календарь» shows a year of days as squares, see "The calendar". «Все» adds every provider up; then a tab per provider: Claude Code, Codex and, when `secondClaudeDir` is set, a second Claude Code account. | Claude Code and Codex logs on the primary host, read only on the block's «Обновить». See "How token usage is counted". |
 | Система | Three tabs. «Нагрузка»: processes by CPU and RAM with a CPU line over the last 10 minutes each; «Пик CPU» and a drag along the lines show any moment of that window. «Память»: what memory holds (apps, system, compressed, file cache, free, pressure) and a map of processes by RAM; a tile with children opens into them. «Диск»: who takes the disk, below. Processes are grouped by launch tree, see "How «Система» samples". | `ps`, `vm_stat`, `sysctl` and `top` on the primary host, read every 5 s while a tab is open. |
 | Диск (tab of «Система») | Who takes the disk: worktrees, Docker, package caches and the agents' session data, each split into «безопасно», «спросить», «не трогаем» and «защищено», with the reason for every item. «Почистить…» lists what may go before anything is deleted. | A read-only scan on the primary host, run only on «Обновить». See "What the disk cleanup may delete". |
 
@@ -112,13 +112,22 @@ ones read only the files that grew since.
   such a reading the chart offers tokens only. A week with no reading of its own borrows another
   week's rate, so its days can add up to more or less than the real share; every refresh stores a reading of the
   current week.
+- **«Все»** sums the tokens of the tabs beside it. Every account has a weekly limit of its own, so this
+  tab has no «% лимита».
+  A thread whose hidden workers ran under another provider is one session here and one on each of those tabs.
 - **A session** is a bb thread when the log maps to one; a hidden worker thread is counted in its
   parent. Other sessions open in Claude Code or Codex by deep link (`session-link.tsx`).
+- **A column** is stacked by project. A thread has its bb project; a Claude Code session outside bb gets the project whose
+  folder it ran in, or a hidden folder inside it (`projectOfLog` in `usage.ts`), else «Вне bb». Threads bb keeps in no project are «Без проекта».
+  Pointing at a day lists its projects.
+- **A day's bars** are threads in their project's color. Child threads of any depth count toward the thread at the
+  top: one bar can hold many sessions, and its tooltip says how many. The calendar counts each of them.
 - **History outlives the logs.** Claude Code deletes logs after 30 days; the hourly totals stay in
   `data.db`. Nothing deletes a row except a re-read of the same file,
   or of a Codex log that moved to `archived_sessions`: the row of its old place goes, so it counts once.
-- **Colors** follow sessions: a session keeps its color on every day where it holds 3% or more, and
-  two sessions of one day never share one (`paint` in `usage-chart.ts`). Smaller ones are grey.
+- **Colors** follow projects: the ten with the most tokens over the days shown, all accounts together, have one each
+  (`FILLS` in `usage-chart.ts`), so a color does not depend on the tab, and a project keeps
+  its color while the page is open and the days change (`assignSlots`). The rest share a pale tint.
 - **A change to how logs are parsed or listed** raises `SCAN_VERSION` in `usage.ts`. The next
   refresh marks every listed file (`read_offset = -1`) and re-reads it from the start, replacing its
   rows file by file; a refresh cut short resumes with the files still marked, and the old counts
@@ -154,7 +163,7 @@ on a day opens its sessions in «По дням».
   A top-level thread an agent started counts one message: bb records it as the user's. Checked against
   bb's own turn records. «Сессии» are counted as in the chart. A tooltip names only the chosen measure.
 - **Steps** are fixed in `heat.ts`, so a day never changes color because of another. The token
-  bounds, 50M, 150M, 400M and 1B, are about ×3 apart.
+  bounds, 50M, 150M, 400M and 1B, are about ×3 apart; Codex has a tenth of them, «Все» the full ones.
 - **The split** is in `usage_detail`, written and dropped with `usage_hours`. A day whose logs were
   not read with it has none (`detail: null`).
 

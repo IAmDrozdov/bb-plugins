@@ -2,7 +2,7 @@ import { afterEach, expect, it } from "vitest";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import type { LogFile } from "./host-contract";
 import { createTodos } from "./todos";
-import { createUsage, shortName, type ReadResult, type SecondAccount, type ThreadInfo, type UsageDeps } from "./usage";
+import { createUsage, projectOfLog, shortName, type ReadResult, type SecondAccount, type ThreadInfo, type UsageDeps } from "./usage";
 import { emptyHour, type HourUsage, type LimitReading, type Provider } from "./usage-parse";
 
 type Hours = (Partial<HourUsage> & { hour: number })[];
@@ -24,6 +24,11 @@ interface FakeFile extends LogFile {
   aiTitle?: string;
   reset?: boolean;
 }
+
+const PROJECTS = [
+  { id: "proj_web", name: "acme-web", paths: ["/Users/me/acme-web"] },
+  { id: "proj_api", name: "acme-api", paths: ["/Users/me/acme.api"] },
+];
 
 async function setup(files: FakeFile[], threads: ThreadInfo[] = [], identities: Record<string, string[]> = {}) {
   const { bb, harness } = createFakePluginHost({ pluginId: "today" });
@@ -85,6 +90,7 @@ async function setup(files: FakeFile[], threads: ThreadInfo[] = [], identities: 
       }),
     },
     threads: async () => threads,
+    projects: async () => PROJECTS,
     identities: async (threadId) => identities[threadId] ?? [],
     limit: async (provider) => {
       state.limitsAsked.push(provider);
@@ -117,6 +123,7 @@ const file = (n: number, hours: Hours, extra: Partial<FakeFile> = {}): FakeFile 
 });
 const thread = (id: string, extra: Partial<ThreadInfo> = {}): ThreadInfo => ({
   id,
+  projectId: "proj_web",
   title: id,
   parentThreadId: null,
   visibility: "visible",
@@ -155,7 +162,6 @@ it("groups sessions by bb thread, folds hidden workers into their parent and nam
   ]);
   // All of the week's usage happened today, so today holds the whole 30%.
   expect(today?.pct).toBeCloseTo(30);
-  expect(view.limit).toEqual({ usedPercent: 30, resetsAt: NOW + 2 * 86_400_000, observedAt: NOW });
 });
 
 it("reads again only the files that changed, from where it stopped", async () => {
@@ -372,10 +378,103 @@ it("counts a second Claude Code account on its own tab, with its bb threads and 
     expect.objectContaining({ id: `session:${sid(6)}`, app: null, threadId: null }),
   ]);
   expect(view.days.at(-1)?.pct).toBeCloseTo(10);
-  expect(view.limit?.usedPercent).toBe(10);
   expect(state.secondRead).toBe("~/.claude-second");
   // The first account counts only its own logs.
   expect((await usage.view("claude-code", null)).days.at(-1)?.tokens).toBe(1000);
+});
+
+it("adds every provider up in one view, without a share of a limit", async () => {
+  const { usage, state, refresh } = await setup(
+    [
+      file(1, [{ hour: TODAY_10, tokens: 1000, weighted: 300, written: 1000, messages: 2 }]),
+      file(2, [{ hour: TODAY_10, tokens: 300, weighted: 90, written: 300, messages: 1 }], { provider: "codex" }),
+      secondFile(5, [{ hour: TODAY_10, tokens: 400, weighted: 100, written: 400, messages: 1 }]),
+      file(7, [{ hour: YESTERDAY_10, tokens: 50, weighted: 10, written: 50 }], { provider: "codex" }),
+    ],
+    [thread("thr_m"), thread("thr_x", { providerId: "codex", visibility: "hidden", parentThreadId: "thr_m" })],
+    { thr_m: [sid(1)], thr_x: [sid(2)] },
+  );
+  state.second = SECOND_ACCOUNT;
+  state.limits.codex = { usedPercent: 12, resetsAt: NOW + 86_400_000 };
+  await refresh();
+
+  const view = await usage.view("all", null);
+  // A Codex worker counts toward the Claude thread that started it.
+  expect(view.days.at(-1)).toEqual({
+    day: "2026-12-15",
+    tokens: 1700,
+    pct: null,
+    sessions: [
+      { id: "thread:thr_m", tokens: 1300, pct: null, count: 1 },
+      { id: `session:${sid(5)}`, tokens: 400, pct: null, count: 1 },
+    ],
+  });
+  // Each session outside bb keeps the app of its own provider.
+  expect(new Map(view.entities.map(({ id, app, providerId }) => [id, [app, providerId]]))).toEqual(
+    new Map([
+      ["thread:thr_m", ["bb", "claude-code"]],
+      [`session:${sid(5)}`, [null, "claude-second"]],
+      [`session:${sid(7)}`, ["Codex", "codex"]],
+    ]),
+  );
+  expect((await usage.heat("all")).days).toEqual([
+    { day: "2026-12-14", tokens: 50, sessions: 1, detail: { read: 0, written: 50, messages: 0 } },
+    { day: "2026-12-15", tokens: 1700, sessions: 2, detail: { read: 0, written: 1700, messages: 3 } },
+  ]);
+
+  // Without its setting the second account has no tab, and the sum matches the tabs shown.
+  state.second = null;
+  expect((await usage.view("all", null)).days.at(-1)?.tokens).toBe(1300);
+  expect((await usage.heat("all")).days.at(-1)?.tokens).toBe(1300);
+});
+
+it("puts child threads into the thread at the top, in its project, and orders projects by every tab's usage", async () => {
+  const { usage, refresh } = await setup(
+    [
+      file(1, [{ hour: TODAY_10, tokens: 100, weighted: 1 }]),
+      file(2, [{ hour: TODAY_10, tokens: 200, weighted: 1 }]),
+      file(4, [{ hour: TODAY_10, tokens: 300, weighted: 1 }]),
+      file(5, [{ hour: TODAY_10, tokens: 40, weighted: 1 }], { path: "/logs/projects/-Users-me-acme-api--claude-worktrees-x/5.jsonl" }),
+      file(6, [{ hour: TODAY_10, tokens: 5000, weighted: 1 }], { path: "/logs/projects/-Users-me-elsewhere/6.jsonl" }),
+      // On another tab.
+      file(7, [{ hour: YESTERDAY_10, tokens: 900, weighted: 1 }], { provider: "codex" }),
+    ],
+    [
+      thread("thr_top"),
+      thread("thr_child", { parentThreadId: "thr_top" }),
+      thread("thr_deep", { parentThreadId: "thr_child", projectId: "proj_api" }),
+      thread("thr_old", { providerId: "codex", projectId: "proj_api" }),
+    ],
+    { thr_top: [sid(1)], thr_child: [sid(2)], thr_deep: [sid(4)], thr_old: [sid(7)] },
+  );
+  await refresh();
+  const view = await usage.view("claude-code", null);
+  expect(view.days.at(-1)?.sessions.map(({ id, tokens, count }) => [id, tokens, count])).toEqual([
+    [`session:${sid(6)}`, 5000, 1],
+    ["thread:thr_top", 600, 3],
+    [`session:${sid(5)}`, 40, 1],
+  ]);
+  expect(new Map(view.entities.map(({ id, project }) => [id, project]))).toEqual(
+    new Map([["thread:thr_top", "proj_web"], [`session:${sid(5)}`, "proj_api"], [`session:${sid(6)}`, "outside"]]),
+  );
+  expect(view.projects).toEqual([
+    { id: "proj_api", name: "acme-api" },
+    { id: "proj_web", name: "acme-web" },
+    { id: "outside", name: "Вне bb" },
+  ]);
+  // The calendar still counts each thread.
+  expect((await usage.heat("claude-code")).days.at(-1)?.sessions).toBe(5);
+});
+
+it("finds the project of a log by its folder, and does not take a neighbour with a longer name", () => {
+  const of = (folder: string) => projectOfLog(`/logs/projects/${folder}/1.jsonl`, PROJECTS);
+  expect(["-Users-me-acme-web", "-Users-me-acme-web--worktrees-a", "-Users-me-acme-web-old", "-Users-me"].map(of)).toEqual([
+    "proj_web",
+    "proj_web",
+    "outside",
+    "outside",
+  ]);
+  expect(projectOfLog("/codex/sessions/1.jsonl", PROJECTS)).toBe("outside");
 });
 
 it("lists a second account's folder from the start once it is set up, and maps its threads however old", async () => {
