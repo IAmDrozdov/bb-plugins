@@ -12,6 +12,7 @@ import { createTodos, todoSchema } from "./todos";
 import { createDisk, diskViewSchema, type DiskDeps } from "./disk";
 import { layoutSchema } from "./disk-model";
 import { folderSchema, hostContract } from "./host-contract";
+import { createOptimize, optimizeRpc } from "./optimize";
 import { createSystem, systemViewInputSchema, systemViewSchema } from "./system";
 import { createUsage, heatViewSchema, scopeSchema, usageViewSchema, type SecondAccount, type ThreadInfo } from "./usage";
 import { providerSchema, SECOND, type Provider } from "./usage-parse";
@@ -23,6 +24,7 @@ export type { Todo } from "./todos";
 export type { HeatView, Scope, UsageEntity, UsageView } from "./usage";
 export type { DiskView } from "./disk";
 export type { SystemNode, SystemView } from "./system";
+export type { OptimizeState } from "./optimize";
 export type { Provider } from "./usage-parse";
 
 const pullRequestsSchema = z.object({
@@ -79,6 +81,7 @@ export const rpcContract = defineRpcContract({
     output: z.object({ started: z.boolean() }),
   },
   system_view: { input: systemViewInputSchema, output: systemViewSchema },
+  ...optimizeRpc,
 });
 
 /** Realtime channels the page refetches on. */
@@ -489,7 +492,12 @@ export function createPlugin(exec: Exec) {
       },
       background: async () => (await settings.get()).systemHistory,
       now: () => Date.now(),
+      wait: (ms) => new Promise((done) => setTimeout(done, ms)),
       warn: (message) => bb.log.warn(message),
+    });
+    const optimize = createOptimize({
+      call: (method, input, outputSchema) => bb.sdk.plugins.callRpc({ pluginId: "pause", method, input: input as never, outputSchema }),
+      snapshot: (options) => system.snapshot(options),
     });
     bb.background.service("system-sampler", { start: (signal) => system.run(signal, sleep) });
 
@@ -625,6 +633,10 @@ export function createPlugin(exec: Exec) {
       usage_heat: ({ provider }) => usage.heat(provider),
       usage_refresh: async () => ({ started: usage.refresh() }),
       system_view: (input) => system.view(input),
+      optimize_view: () => optimize.view(),
+      optimize_state: () => optimize.state(),
+      optimize_apply: (input) => optimize.apply(input),
+      optimize_undo: (input) => optimize.undo(input),
       disk_view: () => disk.view(),
       disk_refresh: async () => ({ started: disk.refresh() }),
       disk_clean: async ({ ids, scannedAt }) => {

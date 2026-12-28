@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { definePluginApp, useRealtime, useRpc, type ExperimentalBadge } from "@get-bb/plugin-sdk/app";
 import "./mobile.css";
 import { useBecameVisible, useLoad } from "./live";
+import { OptimizeHint } from "./optimize-hint";
 import { PullRequestsCard } from "./prs-card";
 import { ScrollPage, TabbedSection, useStored } from "./section";
 import type { rpcContract } from "./server";
@@ -81,4 +82,5 @@ export default definePluginApp((app) => {
     component: TodayPage,
     experimental_useBadge: useOpenTodosBadge,
   });
+  app.slots.experimental_appOverlay({ id: "optimize-hint", component: OptimizeHint });
 });

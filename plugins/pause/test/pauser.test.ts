@@ -11,7 +11,7 @@ afterEach(async () => {
 const flush = async () => {
   for (let step = 0; step < 50; step++) await Promise.resolve();
 };
-const job = (threadId: string, name: string, cpu: number, kind: Job["kind"] = "job"): Job => ({ threadId, pid: 10, startedAt: "x", name, count: 1, cpu, kind });
+const job = (threadId: string, name: string, cpu: number, kind: Job["kind"] = "job"): Job => ({ threadId, pid: 10, startedAt: "x", name, count: 1, pids: [10], cpu, kind });
 
 function setup(over: { running?: string[]; jobs?: Job[]; goOn?: (id: string) => Promise<void>; stop?: () => Promise<void>; scan?: () => Promise<void> } = {}) {
   const { bb, harness } = createFakePluginHost({ pluginId: "pause" });

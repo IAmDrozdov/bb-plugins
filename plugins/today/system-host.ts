@@ -2,12 +2,15 @@
 import {
   INTERPRETER,
   parseArgs,
+  parseGpuBusy,
+  parseGpuClients,
   parseMeminfo,
   parsePs,
   parseSysctl,
   parseTopMemory,
   parseVmStat,
   scriptName,
+  type Gpu,
   type Machine,
   type Sample,
 } from "./system-model";
@@ -26,7 +29,7 @@ const TIMEOUT_MS = 10_000;
 const PIDS_PER_CALL = 200;
 
 /** macOS tools by full path: another `ps` earlier in PATH would print other columns. */
-const DARWIN_TOOLS: Record<string, string> = { ps: "/bin/ps", top: "/usr/bin/top", vm_stat: "/usr/bin/vm_stat", sysctl: "/usr/sbin/sysctl" };
+const DARWIN_TOOLS: Record<string, string> = { ps: "/bin/ps", top: "/usr/bin/top", vm_stat: "/usr/bin/vm_stat", sysctl: "/usr/sbin/sysctl", ioreg: "/usr/sbin/ioreg" };
 
 export function createSystemHost(deps: SystemHostDeps) {
   // An interpreter's script does not change while it runs: its command line is read once.
@@ -81,13 +84,25 @@ export function createSystemHost(deps: SystemHostDeps) {
     return top.code === 0 ? [...parseTopMemory(top.stdout)] : null;
   }
 
+  async function gpu(): Promise<Gpu | null> {
+    // Apple's own GPU tells its time by process; other machines have no such source without an administrator.
+    if (deps.platform !== "darwin") return null;
+    const [clients, device] = await Promise.all([
+      deps.run([tool("ioreg"), "-w", "0", "-r", "-c", "AGXDeviceUserClient", "-l"], { timeoutMs: TIMEOUT_MS }),
+      deps.run([tool("ioreg"), "-w", "0", "-r", "-d", "1", "-c", "IOAccelerator"], { timeoutMs: TIMEOUT_MS }),
+    ]);
+    const used = clients.code === 0 ? parseGpuClients(clients.stdout) : new Map<number, number>();
+    return used.size === 0 ? null : { busy: device.code === 0 ? parseGpuBusy(device.stdout) : null, used: [...used] };
+  }
+
   return {
-    async sample({ footprint: withFootprint }: { footprint: boolean }): Promise<Sample> {
+    async sample({ footprint: withFootprint, gpu: withGpu }: { footprint: boolean; gpu: boolean }): Promise<Sample> {
       const at = deps.now();
-      const [ps, memory, sizes] = await Promise.all([
+      const [ps, memory, sizes, graphics] = await Promise.all([
         deps.run([tool("ps"), "-A", "-o", "pid=,ppid=,time=,%cpu=,rss=,comm="], { timeoutMs: TIMEOUT_MS }),
         machine(),
         withFootprint ? footprint() : Promise.resolve(null),
+        withGpu ? gpu() : Promise.resolve(null),
       ]);
       if (ps.code !== 0) throw new Error(`ps не ответил: ${ps.stderr.trim().slice(0, 200) || `код ${ps.code}`}`);
       const processes = parsePs(ps.stdout);
@@ -112,6 +127,7 @@ export function createSystemHost(deps: SystemHostDeps) {
         at,
         processes: processes.map((process) => ({ ...process, script: scripts.get(id(process)) ?? null })),
         footprint: sizes,
+        gpu: graphics,
         machine: memory,
       };
     },

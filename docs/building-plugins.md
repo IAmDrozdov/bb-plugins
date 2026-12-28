@@ -38,6 +38,8 @@ Targets: motion starts within two frames of the click, no dropped frames, no wor
 - One long form or list: each item renders on its own change only (`memo`, stable callbacks).
 - Parsing that can take longer than a frame goes to a Web Worker, with a timeout and a fallback.
 - Clean up everything: observers, timers, listeners, attributes and nodes put into bb's page.
+- An endless animation, a pulsing dot too, makes the video card redraw the window without a pause. Let it run only while it
+  says something, and make it stop under `html[data-bb-still]` (game mode of `pause`; plain CSS animations do already).
 
 **Reads**
 - One batched RPC for all rows, never one per row. Read again only what changed: key by id plus status or time
@@ -96,6 +98,8 @@ Targets: motion starts within two frames of the click, no dropped frames, no wor
 - bb draws and removes rows at any time. Hold no element longer than one read.
 - A thread row is covered by a transparent link, so hover and clicks land on the link, not on the name under it.
 - Open threads with `useBbNavigate()`. A plain link outside the plugin's own slot reloads the whole app.
+- Stopping an idle thread only unloads its agent; the next message starts it again. Holding its messages is a separate step
+  (`pause`), and a wrong one while its parent still works.
 - bb's summary status hides facts: an unread thread can still run background work, and one that ended on a form is
   waiting. Read the fields behind it.
 

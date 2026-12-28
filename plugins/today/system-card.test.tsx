@@ -18,6 +18,7 @@ const leaf = (key: string, name: string, cpu: number, mem: number, extra: Partia
   count: 1,
   cpu,
   mem,
+  gpu: null,
   children: [],
   ...extra,
 });
@@ -30,7 +31,7 @@ function view(at = T): SystemView {
     memUsed: [8 * GIB, 9 * GIB, 8 * GIB],
     at,
     memAt: T,
-    machine: { cores: 8, cpu: held ? 2.5 : 1, memTotal: 16 * GIB, memUsed: 8 * GIB, memWired: 2 * GIB, memCompressed: GIB, memCached: 3 * GIB, swapUsed: 0, pressure: "normal" },
+    machine: { cores: 8, cpu: held ? 2.5 : 1, memTotal: 16 * GIB, memUsed: 8 * GIB, memWired: 2 * GIB, memCompressed: GIB, memCached: 3 * GIB, swapUsed: 0, pressure: "normal", gpu: null },
     nodes: [
       leaf("g:Editor", "Editor", held ? 150 : 60, 3 * GIB, {
         pid: 100,
@@ -174,4 +175,16 @@ it("reads nothing while the disk tab is the one shown", async () => {
   await within(card).findByRole("tabpanel", { name: "Диск" });
   await act(async () => new Promise((done) => setTimeout(done, 50)));
   expect(calls()).toHaveLength(0);
+});
+
+it("shows who uses the GPU, and sorts by it", async () => {
+  const app = await loadPluginApp(() => import("./app"));
+  const now = view();
+  const nodes = now.nodes.map((node) => ({ ...node, gpu: node.name === "Browser" ? 40 : 0 }));
+  const slot = renderSlot(app.navPanels[0]!, { subPath: "" }, { rpc: { system_view: () => ({ ...now, machine: { ...now.machine!, gpu: 91 }, nodes }) } } as never);
+  const load = within(await slot.findByRole("region", { name: "Система" })).getByRole("tabpanel", { name: "Нагрузка" });
+  await within(load).findByText("CPU 1,00 из 8 ядер · Видеокарта 91 % · RAM 8,0 из 16 ГБ");
+  within(load).getByText("40,0 %");
+  fireEvent.click(within(load).getByRole("button", { name: "Сортировать: Видео" }));
+  expect(load.querySelector("[data-key]")!.getAttribute("data-key")).toBe("g:Browser");
 });

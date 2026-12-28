@@ -106,9 +106,9 @@ export const hostContract = defineRpcContract({
     input: layoutSchema.pick({ archive: true }).extend({ second: folderSchema.nullable() }).strict(),
     output: z.object({ copied: z.number(), updated: z.number(), versions: z.number(), failed: z.array(z.string()) }),
   },
-  /** One sample of the processes and memory; `footprint` also reads what each process takes, a costlier call. */
+  /** One sample of the processes and memory; `footprint` also reads what each process takes, a costlier call, `gpu` who uses the GPU. */
   system_sample: {
-    input: z.object({ footprint: z.boolean() }).strict(),
+    input: z.object({ footprint: z.boolean(), gpu: z.boolean() }).strict(),
     output: sampleSchema,
   },
 });

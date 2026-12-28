@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { AnimatedHeight } from "./motion";
 import { CHANGED, type Overview, type rpcContract } from "./schema";
 
+type GameMode = { since: number; changes: number; busy: boolean };
+
 const POLL_MS = 3_000;
 type Thread = Overview["threads"][number];
 type RowJob = Thread["jobs"][number];
@@ -117,6 +119,7 @@ export function PauseCard() {
   const rpc = useRpc<typeof rpcContract>();
   const navigate = useBbNavigate();
   const [view, setView] = useState<Overview | null>(null);
+  const [mode, setMode] = useState<GameMode | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   /** Everything is ticked until the user takes a tick off, new threads too. */
   const [spared, setSpared] = useState<ReadonlySet<string>>(new Set());
@@ -132,7 +135,10 @@ export function PauseCard() {
     const mine = { again: false };
     reading.current = mine;
     try {
-      setView(await rpc.call("overview"));
+      // The list works without the game mode: a failed look at it keeps what was known.
+      const [overview, relief] = await Promise.all([rpc.call("overview"), rpc.call("relief_state").catch(() => null)]);
+      setView(overview);
+      if (relief !== null) setMode(relief.on === null ? null : { since: relief.on.since, changes: relief.on.changes, busy: relief.busy });
       setFailed(null);
     } catch (error) {
       setFailed(reason(error));
@@ -202,6 +208,17 @@ export function PauseCard() {
 
     return (
       <>
+        {mode === null ? null : (
+          <section data-game="">
+            <header>
+              <h3>Режим игры с {clock(mode.since)}</h3>
+              <button type="button" data-main="" disabled={mode.busy} onClick={() => void act("Вернуть всё", () => rpc.call("relief_undo", { ids: null }))}>
+                {mode.busy ? "Минуту…" : "Вернуть всё"}
+              </button>
+            </header>
+            <p>Изменено: {mode.changes}. Подробности в «Системе» на дашборде.</p>
+          </section>
+        )}
         {onPause ? (
           <section data-paused="">
             <header>

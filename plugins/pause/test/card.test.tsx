@@ -14,7 +14,7 @@ afterEach(cleanup);
 const thread = (id: string, title: string, cpu = 0): Overview["threads"][number] => ({ id, title, depth: 0, running: true, cpu, jobs: cpu > 0 ? [{ pid: 7, startedAt: "x", name: "test.py", count: 2, cpu, app: false, busy: true }] : [] });
 const empty: Overview = { processes: true, cores: 8, cpu: 0, threads: [], idle: [], schedules: [], pausedSchedules: [], schedulesProblem: null, quietSince: null, paused: [], problem: null };
 
-function show(view: Overview) {
+function show(view: Overview, game: { since: number; game: string | null; changes: number } | null = null) {
   const calls: [string, unknown][] = [];
   const answer = (name: string, value: unknown) => (input: unknown) => {
     calls.push([name, input]);
@@ -23,7 +23,7 @@ function show(view: Overview) {
   const footer = app.experimentalSidebarFooterItems.find((item) => item.id === "pause")!;
   if (footer.kind !== "disclosure") throw new Error("not a card");
   const slot = renderSlot(footer, { dismiss: () => undefined }, {
-    rpc: { overview: () => view, state: () => ({ on: false }), pause: answer("pause", { paused: 1, failed: [] }), resume: answer("resume", { resuming: 1 }), endProcess: answer("endProcess", { ended: true }), schedule: answer("schedule", null) },
+    rpc: { overview: () => view, state: () => ({ on: false, still: false }), relief_state: () => ({ game: null, on: game, busy: false }), relief_undo: answer("relief_undo", { started: true }), pause: answer("pause", { paused: 1, failed: [] }), resume: answer("resume", { resuming: 1 }), endProcess: answer("endProcess", { ended: true }), schedule: answer("schedule", null) },
   });
   return { slot, calls };
 }
@@ -85,4 +85,11 @@ test("names the day only when it is another one", () => {
   const at = new Date(2026, 11, 25, 20, 5).getTime();
   expect(when(at, new Date(2026, 11, 25, 1).getTime())).toBe("в 20:05");
   expect(when(at, new Date(2026, 11, 24, 23).getTime())).toMatch(/^25 дек\.?, 20:05$/);
+});
+
+test("the game mode is shown first and goes back as a whole", async () => {
+  const { slot, calls } = show(empty, { since: 1, game: "Acme Quest", changes: 3 });
+  fireEvent.click(await slot.findByRole("button", { name: "Вернуть всё" }));
+  await waitFor(() => expect(calls).toEqual([["relief_undo", { ids: null }]]));
+  expect(slot.getByText(/Изменено: 3/)).toBeTruthy();
 });

@@ -4,6 +4,8 @@ import {
   buildTree,
   cpuSeconds,
   parseArgs,
+  parseGpuBusy,
+  parseGpuClients,
   parseMeminfo,
   parsePs,
   parseSysctl,
@@ -126,7 +128,7 @@ describe("processName", () => {
   });
 });
 
-const proc = (pid: number, ppid: number, name: string, cpu = 0, mem = 0, via: string | null = null): Proc => ({ pid, ppid, name, via, cpu, mem });
+const proc = (pid: number, ppid: number, name: string, cpu = 0, mem = 0, via: string | null = null): Proc => ({ pid, ppid, name, via, cpu, mem, gpu: 0 });
 const find = (nodes: TreeNode[], name: string) => nodes.find((node) => node.name === name)!;
 
 describe("buildTree", () => {
@@ -189,5 +191,20 @@ describe("buildTree", () => {
     cpuSeconds("1".repeat(400_000));
     parseSysctl(`used = ${"1".repeat(400_000)}`);
     expect(performance.now() - started).toBeLessThan(1000);
+  });
+});
+
+describe("the GPU", () => {
+  it("adds up the queues of a process and its clients, and keeps one without work at nothing", () => {
+    const text = [
+      '  "AppUsage" = ({"API"="Metal","lastSubmittedTime"=5,"accumulatedGPUTime"=100},{"API"="Metal","accumulatedGPUTime"=20})',
+      '  "IOUserClientCreator" = "pid 7, quest"',
+      '  "AppUsage" = ()',
+      '  "IOUserClientCreator" = "pid 8, Editor"',
+      '  "AppUsage" = ({"accumulatedGPUTime"=3})',
+      '  "IOUserClientCreator" = "pid 7, quest"',
+    ].join("\n");
+    expect([...parseGpuClients(text)]).toEqual([[7, 123], [8, 0]]);
+    expect([parseGpuBusy('"PerformanceStatistics" = {"Device Utilization %"=91,"x"=1}'), parseGpuBusy("")]).toEqual([91, null]);
   });
 });

@@ -170,11 +170,12 @@ export function findJobs({ rows, owners, bb, now, previous }: FindInput): Omit<F
     const root = rootOf(row);
     let job = jobs.get(root.pid);
     if (job === undefined) {
-      job = { threadId, pid: root.pid, startedAt: root.startedAt, count: 0, cpu: 0, kind: isApp(root) ? "app" : kindOf(root), members: [] };
+      job = { threadId, pid: root.pid, startedAt: root.startedAt, count: 0, cpu: 0, pids: [], kind: isApp(root) ? "app" : kindOf(root), members: [] };
       jobs.set(root.pid, job);
     }
     const cpu = cpuOf(row);
     job.members.push({ ...row, cpu });
+    job.pids.push(row.pid);
     job.count += 1;
     job.cpu += cpu;
   }

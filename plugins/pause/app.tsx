@@ -5,13 +5,17 @@ import { PauseCard } from "./card";
 import { CHANGED, type rpcContract } from "./schema";
 import "./app.css";
 
-/** The footer icon belongs to bb and cannot change: the mark is drawn over it by CSS, from this attribute. */
+/** The footer icon belongs to bb and cannot change: the mark is drawn over it by CSS, from this attribute. The other one
+    keeps bb's window still in the game mode. */
 function PauseMark() {
   const rpc = useRpc<typeof rpcContract>();
   const connection = useRealtimeConnectionState();
   const read = useCallback(() => {
     rpc.call("state").then(
-      ({ on }) => document.documentElement.toggleAttribute("data-bb-pause-on", on),
+      ({ on, still }) => {
+        document.documentElement.toggleAttribute("data-bb-pause-on", on);
+        document.documentElement.toggleAttribute("data-bb-still", still);
+      },
       () => undefined,
     );
   }, [rpc]);
@@ -19,7 +23,13 @@ function PauseMark() {
     if (connection !== "reconnecting") read();
   }, [connection, read]);
   useRealtime(CHANGED, read);
-  useEffect(() => () => document.documentElement.removeAttribute("data-bb-pause-on"), []);
+  useEffect(
+    () => () => {
+      document.documentElement.removeAttribute("data-bb-pause-on");
+      document.documentElement.removeAttribute("data-bb-still");
+    },
+    [],
+  );
   return null;
 }
 

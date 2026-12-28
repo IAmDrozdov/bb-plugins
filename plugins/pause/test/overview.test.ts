@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { Job } from "../host-contract";
 import { buildOverview, type OverviewInput } from "../overview";
 
-const job = (threadId: string, pid: number, cpu: number, kind: Job["kind"] = "job"): Job => ({ threadId, pid, startedAt: "x", name: `p${pid}`, count: 1, cpu, kind });
+const job = (threadId: string, pid: number, cpu: number, kind: Job["kind"] = "job"): Job => ({ threadId, pid, startedAt: "x", name: `p${pid}`, count: 1, pids: [10], cpu, kind });
 const build = (over: Partial<OverviewInput>) =>
   buildOverview({
     running: ["thr_kid1"],

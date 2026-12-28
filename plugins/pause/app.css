@@ -7,6 +7,10 @@ section:has(> div [data-bb-pause]) > div { flex: none; }
 [data-footer-item="plugin:pause/pause"] button { position: relative; }
 [data-bb-pause-on] [data-footer-item="plugin:pause/pause"] button::after { content: ""; position: absolute; top: calc(50% - 10px); left: calc(50% + 3px); width: 8px; height: 8px; border-radius: 50%; background: #ff9f0a; box-shadow: 0 0 0 1.5px var(--sidebar); }
 
+/* The game mode: a picture that moves for ever makes the GPU draw the whole window at the display's rate. One that plays
+   once, such as an opening, stays as it is. */
+[data-bb-still] :is(*, *::before, *::after) { animation-iteration-count: 1 !important; }
+
 [data-bb-pause] { padding: 8px; font-size: 12px; line-height: 1.35; color: var(--muted-foreground); }
 [data-bb-pause] :is(h3, h4, p, ul) { margin: 0; padding: 0; list-style: none; }
 [data-bb-pause] section + section { margin-top: 10px; padding-top: 10px; border-top: 0.5px solid var(--border); }

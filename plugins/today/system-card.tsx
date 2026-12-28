@@ -18,7 +18,9 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { DiskCard } from "./disk-card";
 import { formatBytes } from "./disk-model";
-import { message } from "./live";
+import { message, useLoad } from "./live";
+import { OPEN_EVENT, OPEN_KEY } from "./optimize-hint";
+import { OptimizePane } from "./optimize-card";
 import { Fold, Placeholder, Problem, Section, TabbedSection, useTabShown } from "./section";
 import type { rpcContract, SystemNode, SystemView } from "./server";
 import { ceilingFor, findInTree, nearestSample, ofCores, position, SAMPLE_MS, sparkPath, sparkY, type Found } from "./system-chart";
@@ -123,7 +125,7 @@ function useDebounced<T>(value: T, ms: number): T {
   return settled;
 }
 
-type SortKey = "name" | "cpu" | "mem";
+type SortKey = "name" | "cpu" | "mem" | "gpu";
 interface Sort {
   by: SortKey;
   dir: 1 | -1;
@@ -298,6 +300,7 @@ function Row({ node, depth, open }: { node: SystemNode; depth: number; open: boo
       )}
       {list.spark ? <Spark cpu={node.cpuSeries ?? null} /> : null}
       <span className="today-sys-cpu text-right text-sm tabular-nums">{percent(cpu)}</span>
+      {list.spark ? <span className="today-sys-gpu text-right text-sm tabular-nums">{list.preview || node.gpu === null ? "—" : node.gpu < 0.1 ? "0 %" : percent(node.gpu)}</span> : null}
       <span className="today-sys-mem text-right text-sm tabular-nums">{formatBytes(mem)}</span>
     </div>
   );
@@ -371,7 +374,7 @@ function SortButton({ sort, by, label, onSort, className }: { sort: Sort; by: So
 }
 
 const comparer = (sort: Sort) => (a: SystemNode, b: SystemNode) =>
-  sort.by === "name" ? sort.dir * a.name.localeCompare(b.name, "ru") : sort.dir * (a[sort.by] - b[sort.by]) || a.name.localeCompare(b.name, "ru");
+  sort.by === "name" ? sort.dir * a.name.localeCompare(b.name, "ru") : sort.dir * ((a[sort.by] ?? 0) - (b[sort.by] ?? 0)) || a.name.localeCompare(b.name, "ru");
 
 /** The time axis over the sparklines: hover or drag to look back, click to hold a moment. */
 function Ruler({ label, onPin }: { label: string | null; onPin: (index: number) => void }) {
@@ -529,6 +532,7 @@ function ProcessList({
           <SortButton sort={sort} by="name" label="Процесс" onSort={onSort} className="justify-self-start" />
           {spark ? <Ruler label={spark.label} onPin={spark.onPin} /> : null}
           <SortButton sort={sort} by="cpu" label="CPU" onSort={onSort} className="today-sys-cpu justify-self-end" />
+          {spark ? <SortButton sort={sort} by="gpu" label="Видео" onSort={onSort} className="today-sys-gpu justify-self-end" /> : null}
           <SortButton sort={sort} by="mem" label="RAM" onSort={onSort} className="today-sys-mem justify-self-end" />
         </div>
         {empty ? (
@@ -584,11 +588,50 @@ function facts(view: SystemView, index: number | null): string | null {
   const used = index === null ? machine.memUsed : (view.memUsed[index] ?? machine.memUsed);
   // Zero means the memory read failed: no machine uses none.
   const ram = used > 0 ? ` · RAM ${number(used / GIB, 1)} из ${number(machine.memTotal / GIB, 0)} ГБ` : "";
-  return `CPU ${number(cores, 2)} ${ofCores(machine.cores)}${ram}`;
+  // The GPU has no history line: its figure belongs to the moment shown.
+  const gpu = index === null && machine.gpu !== null ? ` · Видеокарта ${number(machine.gpu, 0)} %` : "";
+  return `CPU ${number(cores, 2)} ${ofCores(machine.cores)}${gpu}${ram}`;
 }
 
+/** «Нагрузка» is the processes, or «Оптимизировать» in their place. */
 function LoadTab() {
   const shown = useTabShown();
+  const [optimizing, setOptimizing] = useState(() => {
+    try {
+      return localStorage.getItem(OPEN_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    const open = () => setOptimizing(true);
+    window.addEventListener(OPEN_EVENT, open);
+    return () => window.removeEventListener(OPEN_EVENT, open);
+  }, []);
+  // The flag of the hint works once: the next visit starts with the processes.
+  useEffect(() => {
+    try {
+      localStorage.removeItem(OPEN_KEY);
+    } catch {
+      // Nothing was stored then.
+    }
+  }, [optimizing]);
+  return optimizing ? <OptimizePane shown={shown} onBack={() => setOptimizing(false)} /> : <Processes shown={shown} onOptimize={() => setOptimizing(true)} />;
+}
+
+function OptimizeButton({ shown, onClick }: { shown: boolean; onClick: () => void }) {
+  const rpc = useRpc<typeof rpcContract>();
+  const { data } = useLoad(() => rpc.call("optimize_state"), shown);
+  if (data === null || !data.available) return null;
+  return (
+    <Button size="sm" onClick={onClick}>
+      <Icon name="Zap" className="size-4" />
+      {data.on === null ? "Оптимизировать" : "Режим игры включён"}
+    </Button>
+  );
+}
+
+function Processes({ shown, onOptimize }: { shown: boolean; onOptimize: () => void }) {
   const [pinned, setPinned] = useState<number | null>(null);
   // The hovered moment by time: an index would slide to a later sample on each read.
   const [hoverAt, setHoverAt] = useState<number | null>(null);
@@ -679,6 +722,7 @@ function LoadTab() {
               <Icon name={pinned === null ? "Pause" : "Play"} className="size-4" />
               {pinned === null ? "Пауза" : "Сейчас"}
             </Button>
+            <OptimizeButton shown={shown} onClick={onOptimize} />
           </>
         }
       >

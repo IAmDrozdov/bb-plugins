@@ -1,9 +1,12 @@
 // The machine side: finds the processes of threads and ends the ones asked for, after checking them again.
 import { execFile } from "node:child_process";
-import { availableParallelism } from "node:os";
+import { readdir, readFile } from "node:fs/promises";
+import { availableParallelism, homedir } from "node:os";
+import { join } from "node:path";
 import { experimental_defineHostEntry } from "@get-bb/plugin-sdk/host";
 import { hostContract, type JobRef, type Scan } from "./host-contract";
 import { endOrder, findJobs, identity, leadOf, parseArgs, parseOwners, parseRows, programName, type FoundJob, type Previous } from "./processes";
+import { createSurroundings } from "./surroundings";
 
 export interface Machine {
   platform: NodeJS.Platform;
@@ -48,6 +51,8 @@ export function createProcesses(machine: Machine) {
   const supported = machine.platform === "darwin";
 
   return {
+    jobs: async (): Promise<FoundJob[]> => (supported ? await read() : []),
+
     async scan(): Promise<Scan> {
       const jobs = supported ? await read() : [];
       return { supported, cores: machine.cores, jobs: jobs.map(({ members: _, cpu, ...job }) => ({ ...job, cpu: Math.round(cpu * 10) / 10 })) };
@@ -100,7 +105,34 @@ const processes = createProcesses({
   now: Date.now,
 });
 
+/** Docker may live in folders that a daemon's PATH does not have. */
+const TOOL_PATH = [process.env.PATH, "/usr/local/bin", "/opt/homebrew/bin", join(homedir(), ".docker", "bin"), "/usr/bin", "/bin"].filter(Boolean).join(":");
+const surroundings = createSurroundings({
+  platform: process.platform,
+  uid: process.getuid?.() ?? -1,
+  bbPath: process.execPath,
+  run: (argv, timeoutMs) =>
+    new Promise((resolve) => {
+      const [program, ...args] = argv;
+      execFile(program!, args, { env: { ...process.env, PATH: TOOL_PATH, LC_ALL: "C" }, maxBuffer: 16 * 1024 * 1024, timeout: timeoutMs }, (error, stdout, stderr) =>
+        resolve({ code: error === null ? 0 : typeof error.code === "number" ? error.code : -1, stdout, stderr }),
+      );
+    }),
+  jobs: () => processes.jobs(),
+  files: { list: (folder) => readdir(folder), read: (path) => readFile(path, "utf8") },
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  now: Date.now,
+});
+
 export default experimental_defineHostEntry({
   contract: hostContract,
-  handlers: { scan: () => processes.scan(), end: ({ jobs }) => processes.end(jobs) },
+  handlers: {
+    scan: () => processes.scan(),
+    end: ({ jobs }) => processes.end(jobs),
+    game: ({ folders }) => surroundings.game(folders),
+    surroundings: ({ folders }) => surroundings.surroundings(folders),
+    slow: ({ threadIds, on }) => surroundings.slow(threadIds, on),
+    containers: ({ ids, action }) => surroundings.containers(ids, action),
+    apps: ({ ids, action, folders }) => surroundings.apps(ids, action, folders),
+  },
 });

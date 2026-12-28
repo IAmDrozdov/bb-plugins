@@ -14,6 +14,7 @@ function harness(options: { background?: boolean; hostSkewMs?: number } = {}) {
   let processes: Process[] = [process(1, 0, "/sbin/launchd", 0)];
   let busy = 0;
   let footprint: [number, number][] | null = null;
+  let gpu: Sample["gpu"] = null;
   let fail: string | null = null;
   const asked: boolean[] = [];
   const warnings: string[] = [];
@@ -21,6 +22,9 @@ function harness(options: { background?: boolean; hostSkewMs?: number } = {}) {
     now: () => now,
     background: async () => options.background ?? false,
     warn: (message) => warnings.push(message),
+    wait: async (ms) => {
+      now += ms;
+    },
     sample: async (input): Promise<Sample> => {
       asked.push(input.footprint);
       if (fail !== null) throw new Error(fail);
@@ -28,6 +32,7 @@ function harness(options: { background?: boolean; hostSkewMs?: number } = {}) {
         at: now + (options.hostSkewMs ?? 0),
         processes,
         footprint: input.footprint ? footprint : null,
+        gpu: input.gpu ? gpu : null,
         machine: {
           cores: 4,
           cpuBusy: busy,
@@ -56,6 +61,9 @@ function harness(options: { background?: boolean; hostSkewMs?: number } = {}) {
     },
     setFootprint: (next: [number, number][] | null) => {
       footprint = next;
+    },
+    setGpu: (next: Sample["gpu"]) => {
+      gpu = next;
     },
     setFail: (message: string | null) => {
       fail = message;
@@ -243,5 +251,52 @@ describe("sampling", () => {
     const view = await test.system.view(latest);
     expect(test.asked).toHaveLength(1);
     expect(view.at).toBe(test.now());
+  });
+});
+
+describe("the GPU", () => {
+  it("is a share between two reads, and unknown before the second", async () => {
+    const test = harness();
+    test.set([process(10, 1, "/usr/bin/quest", 0)]);
+    test.setGpu({ busy: 90, used: [[10, 1e9]] });
+    const first = await test.system.view(latest);
+    expect([first.machine!.gpu, first.nodes.find((node) => node.name === "quest")!.gpu]).toEqual([90, null]);
+    test.advance(SAMPLE_MS);
+    test.setGpu({ busy: 95, used: [[10, 1e9 + SAMPLE_MS * 1e6 * 0.4]] });
+    await test.system.tick();
+    expect((await test.system.view(latest)).nodes.find((node) => node.name === "quest")!.gpu).toBeCloseTo(40);
+    const snapshot = (await test.system.snapshot())!;
+    expect([snapshot.hasGpu, snapshot.processes.get(10)!.gpu]).toEqual([true, expect.closeTo(40)]);
+  });
+
+  it("is never more in sum than the card is busy, although one process may do two things at once on it", async () => {
+    const test = harness();
+    test.set([process(10, 1, "/usr/bin/quest", 0), process(11, 1, "/usr/bin/other", 0)]);
+    test.setGpu({ busy: 90, used: [[10, 0], [11, 0]] });
+    await test.system.view(latest);
+    test.advance(SAMPLE_MS);
+    test.setGpu({ busy: 90, used: [[10, SAMPLE_MS * 1e6 * 1.5], [11, SAMPLE_MS * 1e6 * 0.3]] });
+    await test.system.tick();
+    const { processes } = (await test.system.snapshot())!;
+    expect([processes.get(10)!.gpu, processes.get(11)!.gpu]).toEqual([expect.closeTo(75), expect.closeTo(15)]);
+  });
+
+  it("is in a first snapshot although the last sample was taken unwatched, and per process when asked for", async () => {
+    const test = harness();
+    test.set([process(10, 1, "/usr/bin/quest", 0)]);
+    test.setGpu({ busy: 90, used: [[10, 1e9]] });
+    await test.system.tick();
+    const plain = (await test.system.snapshot())!;
+    expect([plain.machine.gpu, plain.hasGpu]).toEqual([90, false]);
+    expect((await test.system.snapshot({ shares: true }))!.hasGpu).toBe(true);
+    const asked = test.asked.length;
+    await test.system.snapshot({ shares: true });
+    expect(test.asked).toHaveLength(asked);
+  });
+
+  it("does not wait for a video card the machine does not tell about", async () => {
+    const test = harness();
+    const snapshot = (await test.system.snapshot({ shares: true }))!;
+    expect([snapshot.machine.gpu, snapshot.hasGpu, test.asked.length]).toEqual([null, false, 1]);
   });
 });

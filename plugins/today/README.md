@@ -9,7 +9,7 @@ A page in bb's navigation, titled «Dashboard», with six blocks for the working
 | Second report | A tab named by `secondReportTitle`; it runs `secondReportCommand` and has the same controls and daily reset as «Стендап». Without both settings there is no tab. | A separate thread in the same project, stored under `secondReport`. |
 | Мои PR | Open pull requests of the account `gh` is signed in as: draft, conflicts, CI and review state, last update. | `gh api graphql` on this machine, re-read at most every two minutes or on «Обновить». |
 | Токены и лимиты | Tokens and the share of the weekly limit spent per day over 14 days, each day split by project; a click on a day opens its threads as bars. «Календарь» shows a year of days as squares, see "The calendar". «Все» adds every provider up; then a tab per provider: Claude Code, Codex and, when `secondClaudeDir` is set, a second Claude Code account. | Claude Code and Codex logs on the primary host, read only on the block's «Обновить». See "How token usage is counted". |
-| Система | Three tabs. «Нагрузка»: processes by CPU and RAM with a CPU line over the last 10 minutes each; «Пик CPU» and a drag along the lines show any moment of that window. «Память»: what memory holds (apps, system, compressed, file cache, free, pressure) and a map of processes by RAM; a tile with children opens into them. «Диск»: who takes the disk, below. Processes are grouped by launch tree, see "How «Система» samples". | `ps`, `vm_stat`, `sysctl` and `top` on the primary host, read every 5 s while a tab is open. |
+| Система | Three tabs. «Нагрузка»: processes by CPU and RAM with a CPU line over the last 10 minutes each; «Пик CPU» and a drag along the lines show any moment of that window; «Оптимизировать» lets go of what a game does not need, see "Playing while agents work". «Память»: what memory holds (apps, system, compressed, file cache, free, pressure) and a map of processes by RAM; a tile with children opens into them. «Диск»: who takes the disk, below. Processes are grouped by launch tree, see "How «Система» samples". | `ps`, `vm_stat`, `sysctl` and `top` on the primary host, read every 5 s while a tab is open. |
 | Диск (tab of «Система») | Who takes the disk: worktrees, Docker, package caches and the agents' session data, each split into «безопасно», «спросить», «не трогаем» and «защищено», with the reason for every item. «Почистить…» lists what may go before anything is deleted. | A read-only scan on the primary host, run only on «Обновить». See "What the disk cleanup may delete". |
 
 The navigation icon carries a badge with the number of open todos. Select «Новая задача» to type in place.
@@ -216,6 +216,23 @@ Processes are grouped by who started whom:
   child with its parent's name fold into the parent.
 - Top rows with one name merge into one row; so do childless siblings with one name. A row for one process
   shows its PID, since sibling sessions of one program share a name.
+
+The video card is read only while the tab is watched: `ioreg` tells how busy it is and how much of its time each process has
+used, without admin rights. A share per process is the change between two samples, so it appears with the second one.
+Work that one process does side by side is counted twice there, so the shares are scaled to what the card is busy.
+
+### Playing while agents work
+
+«Оптимизировать» in «Нагрузка» needs the `pause` plugin, which does the work (its README lists what is let go and how it
+comes back). Without it the button is not shown.
+
+- The top line names what is full: the video card from 85 %, memory by macOS's own pressure, the processor from 80 %.
+- «Играю и работаю» slows working threads and unloads finished ones. «Только игра» stops them all. Every row has its own switch.
+- The tiles show what everything except the game takes now and what is left after the choice. It is a forecast from the shares
+  measured now, not a promise of frames per second. After the click they compare with what was written down before it.
+- «Вернуть всё» or ⌘Z brings everything back, «Вернуть» one row.
+- A card in the corner appears when a game starts and after it has closed. It changes nothing by itself. It asks every
+  15 seconds, and only while the window is visible.
 
 ## What the disk cleanup may delete
 

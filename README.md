@@ -23,7 +23,7 @@ git clone https://github.com/IAmDrozdov/bb-plugins.git ~/.bb/bb-plugins
 
 | Плагин | Что делает |
 |---|---|
-| [today](plugins/today) | Страница дня: задачи, стендап, открытые PR, токены и лимиты, диск |
+| [today](plugins/today) | Страница дня: задачи, стендап, открытые PR, токены и лимиты, нагрузка с кнопкой «Оптимизировать», диск |
 | [start-presets](plugins/start-presets) | Кнопки быстрого старта, состояние тредов точками, значки веток и PR в сайдбаре, переключатель уведомлений |
 | [background-tasks](plugins/background-tasks) | Фоновые команды и агенты под тредом, их вывод и схема в боковой панели |
 | [deep-progress](plugins/deep-progress) | Ход работы треда и его веток, сверка запроса с планом, проверками и правками, оценка срока |
@@ -32,7 +32,7 @@ git clone https://github.com/IAmDrozdov/bb-plugins.git ~/.bb/bb-plugins
 | [reply-forms](plugins/reply-forms) | Вопросы агента формой в ответе и HTML-отчёт прямо в чате |
 | [inline-vis-wide](plugins/inline-vis-wide) | HTML-превью на всё окно bb, озвучка и сохранение отчётов |
 | [project-notes](plugins/project-notes) | Короткая заметка у каждого проекта |
-| [pause](plugins/pause) | Пауза для всех тредов или выбранных: останавливает их, завершает процессы, которые грузят процессор, и потом продолжает по одному |
+| [pause](plugins/pause) | Пауза для всех тредов или выбранных: останавливает их, завершает процессы, которые грузят процессор, и потом продолжает по одному. Режим игры: освободить компьютер и вернуть всё обратно |
 | [new-subthread](plugins/new-subthread) | Плюс на строке треда: создать дочерний тред |
 | [mcp-sign-in](plugins/mcp-sign-in) | Кнопка входа рядом с предупреждением MCP-сервера |
 

@@ -37,11 +37,21 @@ export const machineSchema = z.object({
 });
 export type Machine = z.infer<typeof machineSchema>;
 
+export const gpuSchema = z.object({
+  /** How busy the GPU is, in percent; null when macOS does not say. */
+  busy: z.number().min(0).max(100).nullable(),
+  /** GPU nanoseconds used since start, by pid. */
+  used: z.array(z.tuple([z.number().int(), z.number().min(0)])).max(20_000),
+});
+export type Gpu = z.infer<typeof gpuSchema>;
+
 export const sampleSchema = z.object({
   at: z.number(),
   processes: z.array(processSchema).max(20_000),
   /** Memory footprint by pid as Activity Monitor shows it; null when not read this time. */
   footprint: z.array(z.tuple([z.number().int(), z.number()])).max(20_000).nullable(),
+  /** Null when not read this time, or where the system does not tell it by process. */
+  gpu: gpuSchema.nullable(),
   machine: machineSchema,
 });
 export type Sample = z.infer<typeof sampleSchema>;
@@ -96,6 +106,29 @@ export function parseTopMemory(text: string): Map<number, number> {
     if (match) found.set(Number(match[1]), Math.round(Number(match[2]) * UNITS[match[3]!]!));
   }
   return found;
+}
+
+/** `ioreg -r -c AGXDeviceUserClient -l`: each client lists the GPU time of its queues, then the process it belongs to. */
+export function parseGpuClients(text: string): Map<number, number> {
+  const found = new Map<number, number>();
+  let used = 0;
+  for (const line of text.split("\n")) {
+    if (line.includes('"AppUsage"')) {
+      used = 0;
+      for (const match of line.matchAll(/"accumulatedGPUTime"=(\d+)/g)) used += Number(match[1]);
+      continue;
+    }
+    const pid = /"IOUserClientCreator" = "pid (\d+),/.exec(line)?.[1];
+    if (pid === undefined) continue;
+    found.set(Number(pid), (found.get(Number(pid)) ?? 0) + used);
+    used = 0;
+  }
+  return found;
+}
+/** `ioreg -r -d 1 -c IOAccelerator`. */
+export function parseGpuBusy(text: string): number | null {
+  const busy = /"Device Utilization %"=(\d+)/.exec(text)?.[1];
+  return busy === undefined ? null : Math.min(100, Number(busy));
 }
 
 const PAGE = /page size of (\d+) bytes/;
@@ -221,6 +254,8 @@ export interface Proc {
   cpu: number;
   /** Bytes. */
   mem: number;
+  /** Percent of the GPU's time. */
+  gpu: number;
 }
 
 export interface TreeNode {
@@ -234,6 +269,7 @@ export interface TreeNode {
   count: number;
   cpu: number;
   mem: number;
+  gpu: number;
   children: TreeNode[];
 }
 
@@ -266,7 +302,7 @@ export function buildTree(processes: Proc[]): TreeNode[] {
     const head = headOf(process);
     let node = nodes.get(head.pid);
     if (node === undefined) {
-      node = { key: `p:${head.pid}:${head.name}`, name: head.name, via: head.via, pid: head.pid, count: 0, cpu: 0, mem: 0, children: [] };
+      node = { key: `p:${head.pid}:${head.name}`, name: head.name, via: head.via, pid: head.pid, count: 0, cpu: 0, mem: 0, gpu: 0, children: [] };
       nodes.set(head.pid, node);
       const parent = byPid.get(head.ppid);
       parentOf.set(head.pid, head.pid > 1 && parent !== undefined && parent.pid > 1 ? headOf(parent).pid : null);
@@ -274,6 +310,7 @@ export function buildTree(processes: Proc[]): TreeNode[] {
     node.count += 1;
     node.cpu += process.cpu;
     node.mem += process.mem;
+    node.gpu += process.gpu;
   }
 
   // Parents that loop back (never seen from `ps`, but cheap to rule out) would hide the whole loop.
@@ -302,6 +339,7 @@ export function buildTree(processes: Proc[]): TreeNode[] {
       node.count += child.count;
       node.cpu += child.cpu;
       node.mem += child.mem;
+      node.gpu += child.gpu;
     }
     return node;
   };
@@ -317,6 +355,7 @@ export function buildTree(processes: Proc[]): TreeNode[] {
     count: group.reduce((sum, root) => sum + root.count, 0),
     cpu: group.reduce((sum, root) => sum + root.cpu, 0),
     mem: group.reduce((sum, root) => sum + root.mem, 0),
+    gpu: group.reduce((sum, root) => sum + root.gpu, 0),
     children: mergeLeaves(`g:${name}`, group.flatMap((root) => root.children)),
   }));
 }
@@ -341,6 +380,7 @@ function mergeLeaves(parentKey: string, children: TreeNode[]): TreeNode[] {
       same.count += child.count;
       same.cpu += child.cpu;
       same.mem += child.mem;
+      same.gpu += child.gpu;
     }
   }
   return kept;
