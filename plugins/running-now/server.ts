@@ -1,10 +1,10 @@
-// Pause backend: holds messages of paused threads, stops threads and ends the processes they leave on the CPU.
+// Running Now backend: what works now, holding messages of paused threads, stopping threads and ending their processes.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { author } from "./hold";
 import { hostContract, type Game } from "./host-contract";
-import { buildOverview } from "./overview";
-import { createPauser, type ThreadFacts } from "./pauser";
+import { buildOverview, type ThreadNow } from "./overview";
+import { createPauser } from "./pauser";
 import { CHANGED, rpcContract } from "./schema";
 import { automationsSchema, createSchedules, readAutomations, runSchema, runsSchema } from "./schedules";
 import { createRelief } from "./relief";
@@ -26,7 +26,7 @@ export default function plugin(bb: BbPluginApi) {
     busyCpu: {
       type: "number",
       label: "С какой нагрузки завершать процесс, % ядра",
-      description: "При паузе завершаются процессы треда, которые занимают столько или больше. Остальные остаются.",
+      description: "Кнопка «Всё на паузу» завершает процессы тредов, которые занимают столько или больше. Остальные остаются. Пауза одного треда процессы не трогает.",
       experimental_schema: z.number().min(1).max(100),
       default: 10,
     },
@@ -53,20 +53,35 @@ export default function plugin(bb: BbPluginApi) {
     return primaryHostId;
   };
 
-  const facts = new Map<string, { at: number; value: ThreadFacts | null }>();
-  async function thread(threadId: string): Promise<ThreadFacts | null> {
+  const facts = new Map<string, { at: number; value: ThreadNow | null }>();
+  async function thread(threadId: string): Promise<ThreadNow | null> {
     const cached = facts.get(threadId);
     if (cached !== undefined && Date.now() - cached.at < FACTS_FRESH_MS) return cached.value;
-    let value: ThreadFacts | null = null;
+    let value: ThreadNow | null = null;
     try {
       const found = await bb.sdk.threads.get({ threadId });
-      value = { id: threadId, title: found.title ?? found.titleFallback ?? "Без названия", parentId: found.parentThreadId };
+      value = { id: threadId, title: found.title ?? found.titleFallback ?? "Без названия", parentId: found.parentThreadId, createdAt: found.createdAt, since: null, waits: false, background: false };
     } catch (error) {
       if ((error as { status?: unknown }).status !== 404) throw error;
     }
     if (facts.size > 1_000) facts.clear();
     facts.set(threadId, { at: Date.now(), value });
     return value;
+  }
+
+  /** What the threads do at this moment, in one read; archived ones may be missing. */
+  async function threadsNow(ids: string[]): Promise<ThreadNow[]> {
+    const pages = [];
+    for (let at = 0; at < ids.length; at += THREADS_PAGE) pages.push(bb.sdk.threads.list({ threadIds: ids.slice(at, at + THREADS_PAGE), includeHidden: true, limit: THREADS_PAGE }));
+    return (await Promise.all(pages)).flat().map((each) => ({
+      id: each.id,
+      title: each.title ?? each.titleFallback ?? "Без названия",
+      parentId: each.parentThreadId,
+      createdAt: each.createdAt,
+      since: each.statusChangedAt,
+      waits: each.hasPendingInteraction,
+      background: each.archivedAt === null && each.activity.activeBackgroundAgentCount + each.activity.activeBackgroundCommandCount + each.activity.activeWorkflowCount > 0,
+    }));
   }
 
   const running = async () => (await bb.sdk.threads.listRunning()).map((each) => each.id);
@@ -77,6 +92,7 @@ export default function plugin(bb: BbPluginApi) {
   const pauser = createPauser({
     store,
     running,
+    background: async (ids) => (await threadsNow(ids)).filter((each) => each.background).map((each) => each.id),
     thread,
     scan,
     end,
@@ -140,7 +156,7 @@ export default function plugin(bb: BbPluginApi) {
     },
     containers: async (ids, action) => machine.call("containers", { ids, action }, { hostId: await hostId(), timeoutMs: 90_000 }),
     apps: async (ids, action) => machine.call("apps", { ids, action, folders: await gameFolders() }, { hostId: await hostId(), timeoutMs: 180_000 }),
-    pause: (threadIds) => pauser.pause(threadIds, false),
+    pause: (threadIds) => pauser.pause(threadIds, { everything: false, endBusy: true }),
     async unload(threadIds) {
       const left: string[] = [];
       await Promise.all(
@@ -234,7 +250,7 @@ export default function plugin(bb: BbPluginApi) {
   });
 
   bb.rpc.register(rpcContract, {
-    async overview() {
+    async overview({ working }) {
       let problem: string | null = null;
       const [ids, found, { busyCpu }, timed] = await Promise.all([
         running(),
@@ -245,19 +261,21 @@ export default function plugin(bb: BbPluginApi) {
         settings.get(),
         schedules.read(),
       ]);
-      const known = new Map<string, ThreadFacts>();
-      let missing = [...new Set([...ids, ...(found?.jobs ?? []).map((job) => job.threadId)])];
+      const paused = store.rows();
+      const wanted = [...new Set([...ids, ...working, ...(found?.jobs ?? []).map((job) => job.threadId), ...paused.map((row) => row.threadId)])];
+      const known = new Map((await threadsNow(wanted)).map((each) => [each.id, each]));
+      let missing = [...new Set([...wanted, ...[...known.values()].map((each) => each.parentId).filter((id) => id !== null)])].filter((id) => !known.has(id));
       // Parents too: a child is listed under the nearest one that is listed.
       for (let level = 0; missing.length > 0 && level < 20; level++) {
         const read = (await Promise.all(missing.map(thread))).filter((each) => each !== null);
         for (const each of read) known.set(each.id, each);
         missing = [...new Set(read.map((each) => each.parentId).filter((id) => id !== null))].filter((id) => !known.has(id));
       }
-      return buildOverview({ running: ids, scan: found, facts: known, paused: store.rows(), schedules: timed.on, pausedSchedules: timed.paused, schedulesProblem: timed.problem, quietSince: store.hold().quiet?.since ?? null, busyCpu, problem, now: Date.now() });
+      return buildOverview({ running: ids, scan: found, facts: known, paused, schedules: timed.on, pausedSchedules: timed.paused, schedulesProblem: timed.problem, quietSince: store.hold().quiet?.since ?? null, busyCpu, problem, now: Date.now() });
     },
     state: () => ({ on: store.hold().quiet !== null || store.rows().length > 0 || store.schedules().length > 0 || store.reliefState() !== null, still: relief.isStill() }),
     async pause({ threadIds, scheduleIds, everything }) {
-      const [threads, timed] = await Promise.all([pauser.pause(threadIds, everything), schedules.pause(scheduleIds)]);
+      const [threads, timed] = await Promise.all([pauser.pause(threadIds, { everything, endBusy: everything }), schedules.pause(scheduleIds)]);
       return { paused: threads.paused + timed.paused, failed: [...threads.failed, ...timed.failed] };
     },
     async resume({ threadIds }) {

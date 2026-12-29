@@ -1,13 +1,13 @@
 {
-  "name": "bb-plugin-pause",
+  "name": "bb-plugin-running-now",
   "version": "0.1.0",
   "type": "module",
   "keywords": ["bb-plugin"],
   "engines": { "bb": ">=0.52", "bbPluginSdk": ">=0.6.255" },
   "bb": {
-    "name": "Pause",
-    "description": "Pause every running thread or the ones you pick, end the processes they left on the CPU, and resume them one by one. Game mode: free the computer for a game while agents work on, and bring everything back.",
-    "branding": { "icon": "./pause.svg", "experimental_icons": { "pause": "./pause.svg" } },
+    "name": "Running Now",
+    "description": "See which threads work now and what they take, open one, pause one or all of them, and send them on later. Game mode: free the computer for a game while agents work on, and bring everything back.",
+    "branding": { "icon": "./running-now.svg", "experimental_icons": { "wave": "./running-now.svg" } },
     "server": "./server.ts",
     "app": "./app.tsx",
     "host": "./host.ts",

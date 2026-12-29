@@ -65,15 +65,19 @@ export interface ItemsInput {
   apps: App[];
   window: number[];
   busyCpu: number;
-  /** What the mode has already changed, and what is on pause anyway. */
+  /** What the mode has already changed. */
   taken: ReadonlySet<string>;
+  /** Threads on pause. One that left busy processes can have them slowed; the pause itself is not the mode's to change. */
+  paused: ReadonlySet<string>;
   /** What the user last chose for an app. */
   choice: (id: string) => Mode | null;
 }
 
-export function buildItems({ running, jobs, threads, stands, apps, window, busyCpu, taken, choice }: ItemsInput): ReliefItem[] {
-  const own = jobs.filter((job) => (job.kind === "agent" || job.kind === "job") && threads.has(job.threadId) && !taken.has(threadItem(job.threadId)));
-  const working = new Set([...running.filter((id) => threads.has(id) && !taken.has(threadItem(id))), ...own.filter((job) => threads.get(job.threadId)!.waits).map((job) => job.threadId), ...own.filter((job) => isLeftBusy(job, busyCpu)).map((job) => job.threadId)]);
+export function buildItems({ running, jobs, threads, stands, apps, window, busyCpu, taken, paused, choice }: ItemsInput): ReliefItem[] {
+  const lively = new Set(jobs.filter((job) => paused.has(job.threadId) && isLeftBusy(job, busyCpu)).map((job) => job.threadId));
+  const isTaken = (id: string) => taken.has(threadItem(id)) || (paused.has(id) && !lively.has(id));
+  const own = jobs.filter((job) => (job.kind === "agent" || job.kind === "job") && threads.has(job.threadId) && !isTaken(job.threadId));
+  const working = new Set([...running.filter((id) => threads.has(id) && !isTaken(id)), ...own.filter((job) => threads.get(job.threadId)!.waits).map((job) => job.threadId), ...own.filter((job) => isLeftBusy(job, busyCpu)).map((job) => job.threadId)]);
   const listed = new Set([...working, ...own.map((job) => job.threadId)]);
   const blank = { depth: 0, working: false, stands: [], owner: null, pids: [], cpu: 0, mem: 0 };
   const total = (of: Stand[], what: "cpu" | "mem") => of.flatMap((stand) => stand.containers).reduce((sum, container) => sum + container[what], 0);
@@ -100,8 +104,8 @@ export function buildItems({ running, jobs, threads, stands, apps, window, busyC
         working: works,
         stands: mine.map((stand) => ({ name: stand.name, containers: stand.containers.length })),
         // What works goes on; what has finished only holds memory, so there is nothing to slow.
-        can: works ? ["keep", "soft", "stop"] : ["keep", "stop"],
-        presets: { work: works ? "soft" : "stop", game: "stop" },
+        can: paused.has(id) ? ["keep", "soft"] : works ? ["keep", "soft", "stop"] : ["keep", "stop"],
+        presets: { work: works ? "soft" : "stop", game: paused.has(id) ? "soft" : "stop" },
         // A quiet server that a finished thread left behind stays when its agent is unloaded.
         pids: own.filter((job) => job.threadId === id && (works || job.kind === "agent")).flatMap((job) => job.pids),
         // A stand that two threads share is counted once, at the first of them.
@@ -113,7 +117,7 @@ export function buildItems({ running, jobs, threads, stands, apps, window, busyC
   place(null, 0);
 
   for (const stand of stands) {
-    if (taken.has(standItem(stand.name)) || stand.threads.some((thread) => listed.has(thread.id) || taken.has(threadItem(thread.id)))) continue;
+    if (taken.has(standItem(stand.name)) || stand.threads.some((thread) => listed.has(thread.id) || isTaken(thread.id))) continue;
     // Its thread has no process now, but goes on as soon as it gets its answer or its message.
     const waiting = stand.threads.find((thread) => thread.waits);
     items.push({

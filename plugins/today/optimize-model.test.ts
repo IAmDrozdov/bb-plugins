@@ -83,7 +83,7 @@ describe("createOptimize", () => {
     throw Object.assign(new Error("no"), { code });
   };
 
-  it("is not available without the pause plugin or with an old one, and other failures are told", async () => {
+  it("is not available without the running-now plugin or with an old one, and other failures are told", async () => {
     for (const code of ["plugin_not_found", "plugin_not_running", "unknown_method"]) {
       expect((await setup(absent(code)).optimize.view()).available).toBe(false);
       expect((await setup(absent(code)).optimize.state()).available).toBe(false);

@@ -13,9 +13,21 @@ export const overviewSchema = z.object({
   cores: z.number(),
   /** Percent of one core over everything the threads run. */
   cpu: z.number(),
-  /** Threads that work or keep the CPU busy, children under their parents. */
+  /** Threads that work, wait for the user or are on pause, children under their parents. */
   threads: z.array(
-    z.object({ id: threadIdSchema, title: z.string(), depth: z.number(), running: z.boolean(), cpu: z.number(), jobs: z.array(rowJobSchema) }),
+    z.object({
+      id: threadIdSchema,
+      title: z.string(),
+      depth: z.number(),
+      /** `background`: its turn is over, its commands or processes are not. */
+      state: z.enum(["running", "background", "waiting", "paused", "resuming"]),
+      /** When the turn or the pause began. */
+      since: z.number().nullable(),
+      cpu: z.number(),
+      jobs: z.array(rowJobSchema),
+      /** Why the last attempt to send it on failed. */
+      error: z.string().nullable(),
+    }),
   ),
   /** Processes of threads that do nothing, below the busy mark. */
   idle: z.array(z.object({ id: threadIdSchema, title: z.string(), job: rowJobSchema })),
@@ -27,9 +39,6 @@ export const overviewSchema = z.object({
   schedulesProblem: z.string().nullable(),
   /** When everything was paused; null when only single threads are. */
   quietSince: z.number().nullable(),
-  paused: z.array(
-    z.object({ id: threadIdSchema, title: z.string(), pausedAt: z.number(), wasRunning: z.boolean(), ended: z.array(z.string()), resuming: z.boolean(), error: z.string().nullable() }),
-  ),
   /** Why the processes could not be read this time. */
   problem: z.string().nullable(),
 });
@@ -86,9 +95,11 @@ export const reliefSchema = z.object({
 export type Relief = z.infer<typeof reliefSchema>;
 
 export const rpcContract = defineRpcContract({
-  overview: { input: z.null(), output: overviewSchema },
+  /** `working`: threads the sidebar shows at work. Without a process on this machine they cannot be found from here. */
+  overview: { input: z.object({ working: z.array(threadIdSchema).max(500) }).strict(), output: overviewSchema },
   /** Cheap: whether anything is on pause, and whether bb's window keeps still. */
   state: { input: z.null(), output: z.object({ on: z.boolean(), still: z.boolean() }) },
+  /** Single threads stop and wait; `everything` also ends the processes that keep the CPU busy. */
   pause: {
     input: z.object({ threadIds: z.array(threadIdSchema).max(500), scheduleIds: z.array(z.string().max(100)).max(500), everything: z.boolean() }).strict(),
     output: z.object({ paused: z.number(), failed: z.array(z.string()) }),

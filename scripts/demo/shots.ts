@@ -83,7 +83,7 @@ const shots: Record<string, () => Promise<void>> = {
     await settle();
     await shoot("project-notes", "note", { x: 0, y: 0, width: 760, height: 420 });
   },
-  pause: async () => {
+  "running-now": async () => {
     await home();
     // A stand-in for tests a thread runs: the card finds it by the thread id in its environment.
     const id = await page.locator('a[aria-label="Open Тёмная тема в профиле"]').getAttribute("data-sidebar-thread-id");
@@ -91,12 +91,12 @@ const shots: Record<string, () => Promise<void>> = {
     writeFileSync(script, "const end = Date.now() + 60_000; while (Date.now() < end);");
     const tests = spawn(process.execPath, [script], { env: { BB_THREAD_ID: id ?? "" }, stdio: "ignore" });
     try {
-      await page.getByRole("button", { name: "Пауза", exact: true }).click();
+      await page.getByRole("button", { name: "Сейчас работает", exact: true }).click();
       await settle(7000);
-      await page.locator("[data-bb-pause] [data-unfold]").first().click();
+      await page.locator("[data-running-now] [data-unfold]").first().click();
       await settle(1000);
       await page.mouse.move(1270, 10);
-      await shoot("pause", "card", { x: 0, y: 200, width: 320, height: 600 });
+      await shoot("running-now", "card", { x: 0, y: 200, width: 320, height: 600 });
     } finally {
       tests.kill("SIGKILL");
     }

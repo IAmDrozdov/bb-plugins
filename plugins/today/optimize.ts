@@ -1,4 +1,4 @@
-// «Оптимизировать» on the server: asks the pause plugin what can be let go, adds the numbers, passes the choice on.
+// «Оптимизировать» on the server: asks the running-now plugin what can be let go, adds the numbers, passes the choice on.
 import { z } from "zod";
 import { buildOptimize, modeSchema, NOT_AVAILABLE, optimizeViewSchema, presetModes, presetSchema, reliefSchema, type OptimizeView } from "./optimize-model";
 import type { Snapshot } from "./system";
@@ -25,13 +25,13 @@ export const optimizeRpc = {
 };
 
 export interface OptimizeDeps {
-  /** Calls the pause plugin. */
+  /** Calls the running-now plugin. */
   call: <T>(method: string, input: unknown, output: z.ZodType<T>) => Promise<T>;
   /** `shares`: the video card per process at once, for a second longer. */
   snapshot: (options: { shares: boolean }) => Promise<Snapshot | null>;
 }
 
-/** The pause plugin is not there, is turned off, or is older than the game mode. */
+/** The running-now plugin is not there, is turned off, or is older than the game mode. */
 const isAbsent = (error: unknown) => ["plugin_not_found", "plugin_not_running", "unknown_method"].includes(String((error as { code?: unknown } | null)?.code));
 
 export function createOptimize({ call, snapshot }: OptimizeDeps) {

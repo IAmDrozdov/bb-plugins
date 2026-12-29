@@ -9,7 +9,7 @@ afterEach(async () => {
 });
 
 function setup(over: { onCall?: (action: string, id: string) => Promise<void> | void; onList?: () => Promise<void> | void; startedAt?: number } = {}) {
-  const { bb, harness } = createFakePluginHost({ pluginId: "pause" });
+  const { bb, harness } = createFakePluginHost({ pluginId: "running-now" });
   disposals.push(() => harness.lifecycle.dispose());
   const log: string[] = [];
   let now = 1_000;

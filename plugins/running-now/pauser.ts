@@ -13,6 +13,8 @@ export interface PauserDeps {
   store: Store;
   /** Ids of the threads that work now. */
   running: () => Promise<string[]>;
+  /** Which of these have background agents or commands at work after their turn. */
+  background: (threadIds: string[]) => Promise<string[]>;
   /** Null for a thread this bb does not have. */
   thread: (threadId: string) => Promise<ThreadFacts | null>;
   stop: (threadId: string) => Promise<void>;
@@ -33,8 +35,6 @@ export interface PauserDeps {
 
 /** Work started by the end of a session (a hook, for example) shows up only after the stop: look again for a while. */
 const SWEEPS_MS = [1_500, 3_000, 5_000, 8_000, 12_000];
-/** Until then the processes of a paused thread are still being ended. */
-export const ENDING_MS = 40_000;
 /** An agent that does not answer a stop holds up neither its parents nor the rest. */
 const STOP_WAIT_MS = 10_000;
 /** A turn that starts this soon after the pause was already on its way; a later one is the user's «Send now». */
@@ -49,7 +49,7 @@ export function resumeText(row: PausedRow, withChildren: boolean): string {
   const ended = [...new Set(row.ended)].filter((name) => /^[\w.+-]{1,64}$/.test(name));
   return [
     `Пользователь поставил этот тред на паузу в ${clock(row.pausedAt)} и теперь снял с неё. Прерванный ход — не ошибка и не отказ: продолжай с того места, где остановился.`,
-    "Фоновые команды этого треда остановлены вместе с ним. Проверь, какие результаты уже есть, и запусти заново только то, что ещё нужно.",
+    "Фоновые команды этого треда могли остановиться вместе с ним. Проверь, что ещё работает и какие результаты уже есть, и запусти заново только то, что ещё нужно.",
     ...(ended.length > 0 ? [`Завершённые процессы: ${ended.join(", ")}.`] : []),
     ...(withChildren ? ["Дочерние треды, которые стояли на паузе, продолжают сами: не буди их и не запускай заново."] : []),
   ].join("\n");
@@ -144,15 +144,19 @@ export function createPauser(deps: PauserDeps) {
   }
 
   return {
-    /** Pauses the given threads, or every thread that works or keeps the CPU busy. Returns the titles that did not stop. */
-    async pause(threadIds: string[], everything: boolean): Promise<{ paused: number; failed: string[] }> {
+    /** Pauses the given threads, or with `everything` also every thread that works or keeps the CPU busy. `endBusy` ends
+        the processes they leave on the CPU. Returns the titles that did not stop. */
+    async pause(threadIds: string[], { everything, endBusy }: { everything: boolean; endBusy: boolean }): Promise<{ paused: number; failed: string[] }> {
       const [running, scan, busy] = await Promise.all([deps.running(), deps.scan().catch(() => null), deps.busyCpu()]);
       const working = new Set(running);
       const jobs = scan?.jobs ?? [];
       const spinning = jobs.filter((job) => isSpinning(job, busy)).map((job) => job.threadId);
       const busyIds = [...jobs.filter((job) => isLeftBusy(job, busy)).map((job) => job.threadId), ...spinning];
       const wanted = [...new Set(everything ? [...threadIds, ...running, ...busyIds] : threadIds)];
-      const facts = (await Promise.all(wanted.map((id) => deps.thread(id)))).filter((each) => each !== null);
+      const [found, behind] = await Promise.all([Promise.all(wanted.map((id) => deps.thread(id))), deps.background(wanted).catch(() => [])]);
+      const facts = found.filter((each) => each !== null);
+      // Its agent would start a turn by itself when that work ends. It has not finished, so it is sent on later.
+      for (const id of behind) working.add(id);
       // The pause holds before anything stops, so nothing that stops can wake something else.
       const pausedAt = deps.now();
       if (everything) store.startQuiet(pausedAt);
@@ -163,7 +167,7 @@ export function createPauser(deps: PauserDeps) {
       }
       deps.changed();
       // Not after the stops: one agent that hangs would keep every busy process alive.
-      void sweep(facts.map((each) => each.id));
+      if (endBusy) void sweep(facts.map((each) => each.id));
       const parents = new Map(facts.map((each) => [each.id, each.parentId]));
       const failed: string[] = [];
       for (const level of byDepth(facts.filter((each) => working.has(each.id) || spinning.includes(each.id)), (id) => parents.get(id) ?? null))

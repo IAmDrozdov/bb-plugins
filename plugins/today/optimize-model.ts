@@ -1,4 +1,4 @@
-// «Оптимизировать»: what the pause plugin offers to let go, with what each thing takes now, and what a choice would free.
+// «Оптимизировать»: what the running-now plugin offers to let go, with what each thing takes now, and what a choice would free.
 import { z } from "zod";
 import { pressureSchema } from "./system-model";
 import type { Snapshot } from "./system";
@@ -28,7 +28,7 @@ const rowSchema = z.object({ id: z.string(), kind: offeredSchema.shape.kind, mod
 export const loadSchema = z.object({ cpu: z.number(), mem: z.number(), gpu: z.number().nullable() });
 export type Load = z.infer<typeof loadSchema>;
 
-/** What the pause plugin answers to `relief`, as far as it is used here. */
+/** What the running-now plugin answers to `relief`, as far as it is used here. */
 export const reliefSchema = z.object({
   supported: z.boolean(),
   game: z.object({ key: z.string(), name: z.string(), pids: z.array(z.number()) }).nullable(),
@@ -42,7 +42,7 @@ export type Relief = z.infer<typeof reliefSchema>;
 const itemSchema = offeredSchema.omit({ pids: true }).extend({ gpu: z.number() });
 export type OptimizeItem = z.infer<typeof itemSchema>;
 export const optimizeViewSchema = z.object({
-  /** False without the pause plugin, or where it cannot tell processes apart: the page shows no button. */
+  /** False without the running-now plugin, or where it cannot tell processes apart: the page shows no button. */
   available: z.boolean(),
   game: z.string().nullable(),
   /** What is close to its limit. */
@@ -68,7 +68,7 @@ export function limitOf(machine: Snapshot["machine"]): OptimizeView["limit"] {
   return machine.cpu >= machine.cores * CPU_FULL ? "cpu" : null;
 }
 
-/** Puts the numbers of the last sample to what the pause plugin listed; a process counts once. */
+/** Puts the numbers of the last sample to what the running-now plugin listed; a process counts once. */
 export function buildOptimize(relief: Relief, now: Snapshot | null): OptimizeView {
   const counted = new Set<number>();
   const sum = (pids: number[]) => {

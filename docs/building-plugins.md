@@ -39,7 +39,7 @@ Targets: motion starts within two frames of the click, no dropped frames, no wor
 - Parsing that can take longer than a frame goes to a Web Worker, with a timeout and a fallback.
 - Clean up everything: observers, timers, listeners, attributes and nodes put into bb's page.
 - An endless animation, a pulsing dot too, makes the video card redraw the window without a pause. Let it run only while it
-  says something, and make it stop under `html[data-bb-still]` (game mode of `pause`; plain CSS animations do already).
+  says something, and make it stop under `html[data-bb-still]` (game mode of `running-now`; plain CSS animations do already).
 
 **Reads**
 - One batched RPC for all rows, never one per row. Read again only what changed: key by id plus status or time
@@ -77,6 +77,7 @@ Targets: motion starts within two frames of the click, no dropped frames, no wor
 - A document or card shows its one main action. The rest goes into its ••• menu, and a click there that saves something
   can be taken back in the same place (`inline-vis-wide/save-item.ts`).
 - A hidden control keeps its place (`visibility: hidden`), otherwise neighbors in other rows shift.
+- A row the user clicks keeps its place in the list: sorted by load, it slips away from the mouse (`running-now/overview.ts`).
 - A tooltip shows the value the view is about, not every number there is. A cut-off name shows in full on hover.
 - Controls that change the same view sit together and reuse one chart, instead of adding a second one.
 - A visible redesign: show two or three variants in the chat first, then build the chosen one. A small fix goes straight in.
@@ -99,7 +100,7 @@ Targets: motion starts within two frames of the click, no dropped frames, no wor
 - A thread row is covered by a transparent link, so hover and clicks land on the link, not on the name under it.
 - Open threads with `useBbNavigate()`. A plain link outside the plugin's own slot reloads the whole app.
 - Stopping an idle thread only unloads its agent; the next message starts it again. Holding its messages is a separate step
-  (`pause`), and a wrong one while its parent still works.
+  (`running-now`), and a wrong one while its parent still works.
 - bb's summary status hides facts: an unread thread can still run background work, and one that ended on a form is
   waiting. Read the fields behind it.
 

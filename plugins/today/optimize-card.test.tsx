@@ -94,7 +94,7 @@ it("⌘Z in a text field stays with the text", async () => {
   expect(calls).toEqual([]);
 });
 
-it("has no button without the pause plugin", async () => {
+it("has no button without the running-now plugin", async () => {
   const { card, slot } = await render(() => ({ ...ready, available: false }), false);
   await waitFor(() => expect(slot.inspection.rpcCalls.some((call) => call.method === "optimize_state")).toBe(true));
   expect(card.queryByRole("button", { name: "Оптимизировать" })).toBeNull();

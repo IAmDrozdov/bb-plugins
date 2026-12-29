@@ -496,7 +496,7 @@ export function createPlugin(exec: Exec) {
       warn: (message) => bb.log.warn(message),
     });
     const optimize = createOptimize({
-      call: (method, input, outputSchema) => bb.sdk.plugins.callRpc({ pluginId: "pause", method, input: input as never, outputSchema }),
+      call: (method, input, outputSchema) => bb.sdk.plugins.callRpc({ pluginId: "running-now", method, input: input as never, outputSchema }),
       snapshot: (options) => system.snapshot(options),
     });
     bb.background.service("system-sampler", { start: (signal) => system.run(signal, sleep) });

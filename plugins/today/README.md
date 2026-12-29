@@ -223,7 +223,7 @@ Work that one process does side by side is counted twice there, so the shares ar
 
 ### Playing while agents work
 
-«Оптимизировать» in «Нагрузка» needs the `pause` plugin, which does the work (its README lists what is let go and how it
+«Оптимизировать» in «Нагрузка» needs the `running-now` plugin, which does the work (its README lists what is let go and how it
 comes back). Without it the button is not shown.
 
 - The top line names what is full: the video card from 85 %, memory by macOS's own pressure, the processor from 80 %.

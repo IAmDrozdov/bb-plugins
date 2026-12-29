@@ -97,8 +97,9 @@ export function createRelief(deps: ReliefDeps) {
     const places = new Map(threads.map((thread) => [thread.id, thread]));
     follow(around, new Set(places.keys()));
     const stands = findStands(around.containers ?? [], threads);
-    const taken = new Set([...store.relief().map((row) => row.id), ...store.rows().map((row) => threadItem(row.threadId))]);
-    const items = buildItems({ running, jobs: scan.jobs, threads: places, stands, apps: around.apps, window: around.window, busyCpu, taken, choice: store.choice });
+    const taken = new Set(store.relief().map((row) => row.id));
+    const paused = new Set(store.rows().map((row) => row.threadId));
+    const items = buildItems({ running, jobs: scan.jobs, threads: places, stands, apps: around.apps, window: around.window, busyCpu, taken, paused, choice: store.choice });
     return { supported: scan.supported, items, stands, listed: new Set([...running, ...scan.jobs.map((job) => job.threadId)]), jobs: scan.jobs };
   }
 

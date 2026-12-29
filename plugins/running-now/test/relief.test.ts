@@ -12,7 +12,7 @@ const job = (threadId: string, pid: number, cpu = 0): Job => ({ threadId, pid, s
 const box = (name: string): Container => ({ id: name.padEnd(12, "0"), name, project: null, folder: null, cpu: 0, mem: 1 });
 
 function setup(over: Partial<ReliefDeps> = {}) {
-  const { bb, harness } = createFakePluginHost({ pluginId: "pause" });
+  const { bb, harness } = createFakePluginHost({ pluginId: "running-now" });
   disposals.push(() => harness.lifecycle.dispose());
   const log: string[] = [];
   const world = { now: 1_000_000, running: ["a", "b"], apps: ["com.acme.chat", "com.docker.docker"], boxes: ["task101-pg", "task101-redis"] };

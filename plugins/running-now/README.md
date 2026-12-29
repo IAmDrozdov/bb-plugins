@@ -1,25 +1,31 @@
-# bb-plugin-pause
+# bb-plugin-running-now
 
-A **Pause** button in the sidebar footer: stop every running thread or the ones you pick, end what they left on the CPU,
-and send them on later, one after another.
+A button in the sidebar footer with the list of threads that work now: what each one takes, how long it works, and a pause for one
+or for all. An orange dot on the button shows that something is on pause.
 
 ![The card](screenshots/card.png)
 
-## What it does
+## The list
 
-- **The list** shows threads that work now or keep the CPU busy, a child under its parent, with the share of a core they take.
-  Everything is ticked. An arrow opens a thread's processes; the cross ends one of them.
-- **Automations** that are on are listed below with their next time, ticked as well. Pause turns the ticked ones off, resume turns
-  them on. A one-shot whose time passed during the pause never starts by itself: **Run** (`Запустить`) starts it once, the cross
-  takes it off the list. One that was run by hand after its time leaves the list.
-- **Pause** stops the ticked threads, children before parents, and for half a minute ends their processes that take
-  10% of a core or more: SIGTERM, then SIGKILL after three seconds. Quiet processes (an idle dev server) stay and are listed below.
-- **While paused**, messages from agents and from bb itself wait in the thread's queue: a parent cannot wake a paused child,
-  an automation that writes to a thread waits too. With everything on pause this holds for all threads.
+- **A row** is a thread: its state, its name, the share of a core it takes with its processes, and for how long it works. `фон` means
+  that the turn is over and its background work is not; `ждёт вас` that it has asked something. A click on the name opens the thread.
+- **The icon** shows whether the thread plays or is on pause, and a click switches that. The row keeps its place: newest threads
+  first, a child under its parent.
+- **The arrow** opens the thread's processes; the cross ends one of them.
+- **По расписанию** holds the automations that are on, with the next time, and those on pause. A one-shot whose time passed during
+  the pause never starts by itself: **Запустить** starts it once, the cross takes it off the list. One that was run by hand after its
+  time leaves the list.
+
+## Pause
+
+- **One thread** stops, and its messages wait. The plugin leaves its processes alone: they stay in the row with their load.
+- **Всё на паузу** stops every thread, children before parents, turns the automations off, and for half a minute ends the threads'
+  processes that take 10% of a core or more: SIGTERM, then SIGKILL after three seconds. Quiet ones (an idle dev server) stay.
+- **While paused**, messages from agents and from bb itself wait in the thread's queue: a parent cannot wake a paused child, an
+  automation that writes to a thread waits too. With everything on pause this holds for all threads.
 - **Your own message** always goes through and takes that thread off the pause. So does **Send now** on a waiting message.
-- **Resume** sends threads on one at a time, children first, 20 seconds apart, and tells each which processes were ended.
-- A pause is kept in the plugin's database and outlives a restart. An orange dot on the button shows that something is paused.
-  Turning the plugin off lets the waiting messages go.
+- **Продолжить всё** sends threads on one at a time, children first, 20 seconds apart, and tells each which processes were ended.
+- A pause is kept in the plugin's database and outlives a restart. Turning the plugin off lets the waiting messages go.
 
 ## Game mode
 
@@ -31,7 +37,7 @@ and has «Вернуть всё».
 |---|---|---|
 | bb's window | Endless animation stops (`data-bb-still` on `<html>`): it makes the video card redraw the window while it is on the screen | The attribute goes |
 | A working thread, slower | `taskpolicy -b`: its processes run on the efficiency cores only. Work goes on, pure computing several times slower | `taskpolicy -B` |
-| A working thread, stopped | The pause above: its messages wait | It is sent on |
+| A working thread, stopped | A pause, as above, and its processes that take the CPU end | It is sent on |
 | A finished thread | Unloaded: bb ends its agent and frees the memory. Nothing is held | By itself, with the next message |
 | A stand: running containers of one compose project | `docker stop` | `docker start` |
 | An app | Asked to quit, as with ⌘Q, so it may ask to save | Opened in the background |
@@ -72,18 +78,31 @@ Limits:
 
 | Key | Meaning | Default |
 |---|---|---|
-| `busyCpu` | From how many percent of a core a process is ended on pause | 10 |
+| `busyCpu` | From how many percent of a core «Всё на паузу» and the game mode end a process | 10 |
 | `resumeGap` | Seconds between threads when they go on | 20 |
 | `gameFolders` | A process whose path contains one of these is a game, comma separated | `/steamapps/common/` |
 
 Automations are read and switched through the RPC of bb's built-in `automations` plugin (`automations_overview`, `_runs`,
 `_pause`, `_resume`, `_run`). With that plugin off, the card lists none that are on.
 
-The orange dot relies on one selector of bb's markup: `[data-footer-item="plugin:pause/pause"]`. The opening motion relies on
-the `section` bb draws around a footer card. Without them the card works the same, without the dot and the motion.
+The orange dot relies on one selector of bb's markup: `[data-footer-item="plugin:running-now/threads"]`. The opening motion relies
+on the `section` bb draws around a footer card. Without them the card works the same, without the dot and the motion.
+
+## Coming from `pause`
+
+The plugin was called `pause`. bb keeps data by the plugin's name, so with nothing on pause:
+
+```sh
+bb plugin disable pause    # never both at once: each would hold messages
+mkdir -p ~/.bb/plugins/running-now
+sqlite3 ~/.bb/plugins/pause/data.db "VACUUM INTO '$HOME/.bb/plugins/running-now/data.db'"
+scripts/install.sh running-now today
+```
+
+Settings do not come along.
 
 ## Develop
 
-`scripts/test.sh pause`, then `bb plugin reload pause`. Processes: `processes.ts` and `host.ts`; what waits: `hold.ts`;
+`scripts/test.sh running-now`, then `bb plugin reload running-now`. The rows: `overview.ts`, and `at-work.ts` for what the sidebar knows. Processes: `processes.ts` and `host.ts`; what waits: `hold.ts`;
 order of stopping and resuming: `pauser.ts`; automations: `schedules.ts`. Game mode: what is offered `relief-items.ts`, doing and
 undoing `relief.ts`, the machine side `surroundings.ts` with its parsing in `levers.ts`.

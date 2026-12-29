@@ -5,7 +5,7 @@ import { buildItems, findStands, namesTask, standsToStop, type ThreadPlace } fro
 const thread = (id: string, title: string, over: Partial<ThreadPlace> = {}): ThreadPlace => ({ id, title, parentId: null, branch: null, worktree: null, createdAt: 1, waits: false, ...over });
 const box = (name: string, over: Partial<Container> = {}): Container => ({ id: name.padEnd(12, "0"), name, project: null, folder: null, cpu: 1, mem: 100, ...over });
 const job = (threadId: string, pids: number[], cpu = 0, kind: Job["kind"] = "agent"): Job => ({ threadId, pid: pids[0]!, startedAt: "x", name: "x", count: pids.length, cpu, pids, kind });
-const build = (over: Partial<Parameters<typeof buildItems>[0]>) => buildItems({ running: [], jobs: [], threads: new Map(), stands: [], apps: [], window: [], busyCpu: 10, taken: new Set(), choice: () => null, ...over });
+const build = (over: Partial<Parameters<typeof buildItems>[0]>) => buildItems({ running: [], jobs: [], threads: new Map(), stands: [], apps: [], window: [], busyCpu: 10, taken: new Set(), paused: new Set(), choice: () => null, ...over });
 
 test("a number tells the task, not a part of it", () => {
   expect([namesTask("task101", "[TASK-101] Cart"), namesTask("task101", "fix/task_101-cart"), namesTask("task10", "TASK-101"), namesTask("task101", "MYTASK-101"), namesTask("redis", "redis 7")]).toEqual([true, true, false, false, false]);
@@ -65,4 +65,10 @@ test("a stand whose thread waits without a process stays while the user works", 
   const items = build({ threads: new Map(threads.map((each) => [each.id, each])), stands });
   expect(items.find((item) => item.id === "stand:task101")).toMatchObject({ working: true, owner: "[TASK-101] Cart", presets: { work: "keep", game: "stop" } });
   expect(standsToStop(stands, new Set(["b"]), new Set(["b"]))).toEqual([]);
+});
+
+test("a thread the user has paused is offered only while its processes keep the CPU busy, and only to slow them", () => {
+  const threads = new Map([thread("a", "Tests"), thread("b", "Quiet")].map((each) => [each.id, each]));
+  const items = build({ threads, jobs: [job("a", [1], 90, "job"), job("b", [2], 1, "job")], paused: new Set(["a", "b"]) });
+  expect(items.filter((item) => item.kind === "thread").map((item) => [item.title, item.can, item.presets, item.pids])).toEqual([["Tests", ["keep", "soft"], { work: "soft", game: "soft" }, [1]]]);
 });
