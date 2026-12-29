@@ -34,6 +34,7 @@ first: that deletes its settings and files.
 - `scripts/check.sh` runs before every commit and push, over the files and the whole history: allowlist, private
   words, commit e-mail and time zone, package registry, image approval, secrets. Fix what it reports. Never pass
   `--no-verify`. Commit with `TZ=UTC`.
+- After editing `scripts/check.sh` run `scripts/check.test.sh`, then `scripts/install.sh --hooks`: git runs the copies.
 - The list of private words and the user's settings live outside the repository, in the folder named by
   `git config bb-plugins.private`: `words.txt` (one regex per line) and `settings.json`. Without the list the check
   fails: ask the user for the words, do not create an empty file.
