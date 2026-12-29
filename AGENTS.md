@@ -12,7 +12,8 @@ One repository of bb plugins: `plugins/<id>/`, each with its own package.json, t
    and copies the check into the git hooks.
 3. `bb plugin list` must show every plugin as `running`. Report the ones that are not, with their error.
 4. Tell the user what needs setting up: `today` wants `gh` signed in, and its `standupProject` and `fixProjects`
-   settings; `start-presets` wants its `config` setting. Todos, notes and settings never come along.
+   settings; `start-presets` wants its `config` setting; `force-click` wants a Force Touch trackpad and Input Monitoring
+   for bb. Todos, notes and settings never come along.
 
 A plugin already installed from another folder keeps its data when installed from here. Never `bb plugin remove`
 first: that deletes its settings and files.

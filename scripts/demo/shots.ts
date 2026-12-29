@@ -101,6 +101,14 @@ const shots: Record<string, () => Promise<void>> = {
       tests.kill("SIGKILL");
     }
   },
+  // No program can press a trackpad harder: a right click opens the same menu in the same place.
+  "force-click": async () => {
+    await home();
+    await page.locator(`a[aria-label="Open Корзина гостя"]`).click({ button: "right", position: { x: 90, y: 14 } });
+    await page.getByRole("menu").waitFor();
+    await settle(800);
+    await shoot("force-click", "menu", { x: 0, y: 60, width: 420, height: 580 });
+  },
   "new-subthread": async () => {
     await home();
     const row = page.locator(`a[aria-label="Open Корзина гостя"]`);

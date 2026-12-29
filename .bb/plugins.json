@@ -12,6 +12,10 @@
       "source": "./plugins/deep-progress"
     },
     {
+      "name": "force-click",
+      "source": "./plugins/force-click"
+    },
+    {
       "name": "inline-vis-wide",
       "source": "./plugins/inline-vis-wide"
     },
