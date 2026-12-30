@@ -4,6 +4,10 @@
   "name": "bb-plugins",
   "plugins": [
     {
+      "name": "agent-browsers",
+      "source": "./plugins/agent-browsers"
+    },
+    {
       "name": "background-tasks",
       "source": "./plugins/background-tasks"
     },

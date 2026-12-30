@@ -1,0 +1,35 @@
+{
+  "name": "bb-plugin-agent-browsers",
+  "version": "0.1.0",
+  "type": "module",
+  "keywords": ["bb-plugin"],
+  "engines": { "bb": ">=0.52", "bbPluginSdk": ">=0.6.255" },
+  "bb": {
+    "name": "Agent Browsers",
+    "description": "Two Chrome browsers only for agents, for work and personal sites. Sign in once, then see and control them from bb, on a phone too, when a site asks for a password or a check.",
+    "branding": { "icon": "./agent-browsers.svg" },
+    "server": "./server.ts",
+    "app": "./app.tsx",
+    "skills": ["skills"]
+  },
+  "dependencies": { "@get-bb/plugin-sdk": "0.6.255", "zod": "^4.6.5" },
+  "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "better-sqlite3": "^13.0.3",
+    "cron-parser": "^5.5.0",
+    "hono": "^4.11.9",
+    "jsdom": "^31.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sonner": "^2.0.8",
+    "typescript": "^5.7.0",
+    "vitest": "^5.1.2"
+  },
+  "private": true,
+  "scripts": { "build": "bb plugin build", "typecheck": "tsc --noEmit", "test": "vitest run" }
+}
