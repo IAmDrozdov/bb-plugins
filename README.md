@@ -33,6 +33,7 @@ git clone https://github.com/IAmDrozdov/bb-plugins.git ~/.bb/bb-plugins
 | [inline-vis-wide](plugins/inline-vis-wide) | HTML-превью на всё окно bb или шире за край, озвучка и сохранение отчётов |
 | [project-notes](plugins/project-notes) | Короткая заметка у каждого проекта |
 | [running-now](plugins/running-now) | Список тредов, которые работают сейчас: сколько идут и какую долю процессора берут. Пауза одного или всех. Режим игры: освободить компьютер и вернуть всё обратно |
+| [composer-fold](plugins/composer-fold) | Поле ввода в чате свёрнуто в одну строку, пока ты не начал писать |
 | [force-click](plugins/force-click) | Сильное нажатие на тред в сайдбаре открывает его меню. Для Mac с трекпадом Force Touch |
 | [new-subthread](plugins/new-subthread) | Плюс на строке треда: создать дочерний тред |
 | [mcp-sign-in](plugins/mcp-sign-in) | Кнопка входа рядом с предупреждением MCP-сервера |

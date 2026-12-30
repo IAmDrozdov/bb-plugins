@@ -140,6 +140,26 @@ const shots: Record<string, () => Promise<void>> = {
     await shoot("reply-forms", "questions");
     await page.setViewportSize({ width: 1280, height: 800 });
   },
+  "composer-fold": async () => {
+    await thread("Отчёт по заказам");
+    const part = async () => {
+      await settle(700);
+      const box = (await page.locator("[data-follow-up-composer]:visible").first().boundingBox())!;
+      await guard("composer-fold/fold");
+      const clip = { x: box.x - 16, y: box.y - 16, width: box.width + 32, height: box.height + 32 };
+      return `<img width="${clip.width}" src="data:image/png;base64,${(await page.screenshot({ clip, animations: "disabled" })).toString("base64")}">`;
+    };
+    const folded = await part();
+    await page.keyboard.type("Добавь в отчёт возвраты");
+    const open = await part();
+    await page.keyboard.press("Meta+A");
+    await page.keyboard.press("Backspace");
+    await settle(700);
+    await page.setContent(`<!doctype html><meta charset="utf-8"><style>body{margin:0;padding:20px;display:inline-grid;gap:12px;background:#fff}</style>${folded}${open}`);
+    await settle(500);
+    const all = (await page.locator("body").boundingBox())!;
+    await shoot("composer-fold", "fold", { x: 0, y: 0, width: all.width, height: all.height });
+  },
   "mcp-sign-in": async () => {
     await thread("Ускорить поиск");
     await shoot("mcp-sign-in", "button");

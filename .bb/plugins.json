@@ -8,6 +8,10 @@
       "source": "./plugins/background-tasks"
     },
     {
+      "name": "composer-fold",
+      "source": "./plugins/composer-fold"
+    },
+    {
       "name": "deep-progress",
       "source": "./plugins/deep-progress"
     },

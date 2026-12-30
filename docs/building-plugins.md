@@ -93,6 +93,8 @@ Targets: motion starts within two frames of the click, no dropped frames, no wor
 - Touch targets about 42 px, inputs with `font-size: 16px` (iOS zooms in on smaller ones), `touch-action: manipulation`.
 - `100dvh` and `env(safe-area-inset-*)` for anything that fills the screen.
 - A side panel is narrow inside a wide window, so lay out by container queries, not by the window.
+- A chat bb keeps hidden has no layout: a page framed there measures itself as empty. Create the frame after a `ResizeObserver`
+  has seen a width (`reply-forms/components/report-directive.tsx`).
 - `openTab` returns false for the first frames after a thread opens. Try again for up to a second before you show an error
   (`openWhenReady` in `plugins/background-tasks/open-request.tsx`).
 
@@ -101,6 +103,8 @@ Targets: motion starts within two frames of the click, no dropped frames, no wor
 - bb's markup is not a contract. Keep the selectors in one file, list them in the plugin's README, test against a
   copy of the markup (`background-tasks/test/sidebar-dom.test.ts`), and show nothing when they are missing.
 - bb draws and removes rows at any time. Hold no element longer than one read.
+- Press bb's own button instead of copying what it does, and look at its side effects: the fold button of the message field
+  clears the selection of the page, and a selection put back into an editor takes the focus (`composer-fold/fold.ts`).
 - A thread row is covered by a transparent link, so hover and clicks land on the link, not on the name under it.
 - Open threads with `useBbNavigate()`. A plain link outside the plugin's own slot reloads the whole app.
 - Stopping an idle thread only unloads its agent; the next message starts it again. Holding its messages is a separate step
