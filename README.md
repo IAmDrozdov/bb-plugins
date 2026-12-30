@@ -34,6 +34,7 @@ git clone https://github.com/IAmDrozdov/bb-plugins.git ~/.bb/bb-plugins
 | [project-notes](plugins/project-notes) | Короткая заметка у каждого проекта |
 | [running-now](plugins/running-now) | Список тредов, которые работают сейчас: сколько идут и какую долю процессора берут. Пауза одного или всех. Режим игры: освободить компьютер и вернуть всё обратно |
 | [agent-browsers](plugins/agent-browsers) | Два Chrome только для агентов: входишь на сайты один раз, а пароль или капчу проходишь с телефона прямо в bb |
+| [codex-limits](plugins/codex-limits) | Когда лимит Codex исчерпан, чат говорит, во сколько он откроется, и тред сам продолжается после сброса |
 | [composer-fold](plugins/composer-fold) | Поле ввода в чате свёрнуто в одну строку, пока ты не начал писать |
 | [force-click](plugins/force-click) | Сильное нажатие на тред в сайдбаре открывает его меню. Для Mac с трекпадом Force Touch |
 | [new-subthread](plugins/new-subthread) | Плюс на строке треда: создать дочерний тред |

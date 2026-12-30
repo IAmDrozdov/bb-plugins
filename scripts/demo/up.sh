@@ -12,7 +12,7 @@ stub() { printf '#!/bin/sh\nexec %s "$@"\n' "$2" > "$BB_DEMO_DIR/bin/$1"; chmod 
 stub bb "\"$node\" \"$app/dist/bb.js\""
 stub gh "\"$node\" \"$here/gh.ts\""
 stub claude "\"$node\" \"$here/claude.ts\""
-stub codex false
+stub codex "\"$node\" \"$here/codex.ts\""
 stub docker false
 # bb rebuilds PATH from the login shell; an own ZDOTDIR keeps the stand-ins first there too.
 for rc in .zshenv .zprofile .zshrc; do echo "export PATH=\"$BB_DEMO_DIR/bin:\$PATH\"" > "$BB_DEMO_DIR/zsh/$rc"; done
@@ -57,6 +57,7 @@ say() { demo thread spawn --project "$1" --title "$2" --prompt "$3" --permission
 say "$project_acme_web" "Корзина гостя" "Сделай корзину для гостя без входа"
 say "$project_acme_web" "Тёмная тема в профиле" "Добавь тёмную тему в настройки профиля"
 say "$project_acme_web" "Подключить оплату" "Подключи оплату картой"
+say "$project_acme_web" "Фильтр по цене" "Добавь фильтр по цене в каталог" codex --model gpt-6-sol
 say "$project_acme_api" "Лимит запросов на поиск" "Ограничь число запросов на поиск"
 say "$project_acme_api" "Отчёт по заказам" "Собери отчёт по заказам за неделю"
 say "$project_acme_api" "Обновить зависимости" "Обнови зависимости"

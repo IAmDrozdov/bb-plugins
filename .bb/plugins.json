@@ -12,6 +12,10 @@
       "source": "./plugins/background-tasks"
     },
     {
+      "name": "codex-limits",
+      "source": "./plugins/codex-limits"
+    },
+    {
       "name": "composer-fold",
       "source": "./plugins/composer-fold"
     },

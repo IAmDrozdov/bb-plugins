@@ -160,6 +160,11 @@ const shots: Record<string, () => Promise<void>> = {
     const all = (await page.locator("body").boundingBox())!;
     await shoot("composer-fold", "fold", { x: 0, y: 0, width: all.width, height: all.height });
   },
+  "codex-limits": async () => {
+    await thread("Фильтр по цене");
+    const box = (await page.locator("[data-codex-limit-note]:visible").first().boundingBox())!;
+    await shoot("codex-limits", "note", { x: box.x - 8, y: box.y - 5, width: box.width + 16, height: box.height + 13 });
+  },
   "mcp-sign-in": async () => {
     await thread("Ускорить поиск");
     await shoot("mcp-sign-in", "button");
