@@ -62,10 +62,20 @@ test("only existing HTML files with an absolute path are shown", async () => {
   assert.equal(await code(path.join(root, "project", "missing.html")), "not-found");
 });
 
+test("a report too large for the chat still opens as a page", async () => {
+  const file = path.join(root, "project", "large.html");
+  await writeFile(file, "<h1>map</h1>".padEnd(5 * 1024 * 1024 + 1));
+  assert.equal(await code(file), "too-large");
+  const page = reportPage(await readReport(file, [root], 6 * 1024 * 1024));
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /<h1>map/);
+  assert.equal(reportPage(await readReport(file, [root])).status, 413);
+});
+
 test("the browser page has no access to bb, and a refused file is not a page", async () => {
   const page = reportPage(await readReport(path.join(root, "project", "ok.html"), [root]));
   assert.equal(page.status, 200);
-  assert.equal(await page.text(), "<h1>ok</h1>");
+  assert.match(await page.text(), /^<script>delete Navigator\.prototype\.serviceWorker<\/script><h1>ok<\/h1>$/);
   const policy = page.headers.get("content-security-policy") ?? "";
   assert.match(policy, /^sandbox /);
   assert.doesNotMatch(policy, /allow-same-origin/);

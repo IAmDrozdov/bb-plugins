@@ -83,6 +83,7 @@ After the file exists, write this directive on its own line, outside any code fe
 - `file` is an absolute path or starts with `~/`. It must end in `.html` or `.htm` and lie inside a folder
   the plugin's "Report folders" setting allows. The default is `~/work-reports`. Any other path shows an error
   card with the allowed folders.
+- A page over 5 MB is not shown in the chat: the reader gets the reason and a button that opens it in the browser.
 - In a reply that also asks questions, the directive goes above the `questions` block: the page is what the user
   reads before answering.
 - `height` is optional: the frame's height in pixels before the reader expands it, 160 to 2000, default 520.

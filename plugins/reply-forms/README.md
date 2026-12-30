@@ -21,6 +21,7 @@ writes the height it needs at full size into `content`, and the frame grows no t
 draft in the composer does not squeeze it.
 It shows one button, **Expand**. The **•••** menu holds **Open in browser**, **Play on TV** for a page with videos and
 **Reload**, and the Save and Narrate items of `inline-vis-wide` when that plugin is installed.
+A page over 5 MB is not shown in the chat: its place holds the reason and the same **Open in browser**, which takes up to 300 MB.
 
 ### Videos, and a TV
 

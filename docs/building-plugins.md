@@ -137,6 +137,8 @@ Targets: motion starts within two frames of the click, no dropped frames, no wor
   (`reply-forms/components/report-directive.tsx`).
 - A sandboxed frame sends no cookies, so behind a sign-in its own requests are refused. bb's page reads the file and hands it
   over as a blob (`reply-forms/lib/media-frame.ts`).
+- A sandboxed page still has `navigator.serviceWorker`, and reading it throws, so the rest of the page's script never runs. Take
+  the property away before the page's own scripts (`withoutWorkers` in `reply-forms/lib/media-frame.ts`).
 - bb listens on this machine alone. A port open to the network gives one file to one address and closes with the job
   (`reply-forms/lib/cast/share.ts`).
 - Agent text inside a message sent in the user's name stays on one line (`formatReply` in `reply-forms`).

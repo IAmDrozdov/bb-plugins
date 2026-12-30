@@ -12,11 +12,13 @@ import { createCasting } from "./lib/cast/session.ts";
 import { shareFile } from "./lib/cast/share.ts";
 import { createTv, openTls } from "./lib/cast/tv.ts";
 import { createFileFinder, type ThreadPlace } from "./lib/find-files.ts";
-import { withMediaScript } from "./lib/media-frame.ts";
+import { withMediaScript, withoutWorkers } from "./lib/media-frame.ts";
 import { findMedia, mediaResponse } from "./lib/media.ts";
 import { pagePlace } from "./lib/page-address.ts";
 
 const MAX_REPORT_BYTES = 5 * 1024 * 1024;
+/** The browser takes a page the chat does not. */
+const MAX_PAGE_BYTES = 300 * 1024 * 1024;
 const MAX_STATE_CHARS = 200_000; // kv values are capped at 256KB
 const DEFAULT_ROOTS = "~/work-reports";
 
@@ -168,11 +170,11 @@ export async function findReport(file: string, roots: string[]): Promise<ReportP
   return { kind: "place", path: real, size: info.size };
 }
 
-export async function readReport(file: string, roots: string[]): Promise<ReportResult> {
+export async function readReport(file: string, roots: string[], limit = MAX_REPORT_BYTES): Promise<ReportResult> {
   const place = await findReport(file, roots);
   if (place.kind === "error") return place;
-  if (place.size > MAX_REPORT_BYTES) {
-    return { kind: "error", code: "too-large", message: `The report is ${place.size} bytes; the limit is ${MAX_REPORT_BYTES}.`, roots };
+  if (place.size > limit) {
+    return { kind: "error", code: "too-large", message: `The report is ${place.size} bytes; the limit is ${limit}.`, roots };
   }
   const content = await readFile(place.path, "utf8");
   return {
@@ -194,13 +196,16 @@ const PAGE_HEADERS = {
   "cache-control": "no-store",
 };
 
+const REFUSED: Partial<Record<ReportErrorCode, number>> = { "not-found": 404, "too-large": 413 };
+
 /** The report as a page of its own, for the browser. */
 export function reportPage(result: ReportResult): Response {
   if (result.kind === "html") {
-    return new Response(withMediaScript(result.content, { report: result.path, cast: null }), { headers: PAGE_HEADERS });
+    const page = withoutWorkers(withMediaScript(result.content, { report: result.path, cast: null }));
+    return new Response(page, { headers: PAGE_HEADERS });
   }
   return new Response(result.message, {
-    status: result.code === "not-found" ? 404 : 403,
+    status: REFUSED[result.code] ?? 403,
     headers: { "content-type": "text/plain; charset=utf-8", "x-content-type-options": "nosniff" },
   });
 }
@@ -287,7 +292,7 @@ export default async function plugin(bb: BbPluginApi) {
   });
   bb.onDispose(() => casting.dispose());
 
-  bb.http.route("GET", "/report", async (context) => reportPage(await readReport(context.req.query("file") ?? "", await roots())));
+  bb.http.route("GET", "/report", async (context) => reportPage(await readReport(context.req.query("file") ?? "", await roots(), MAX_PAGE_BYTES)));
   bb.http.route("GET", "/media", async (context) =>
     mediaResponse(await findFile(context.req.query("file") ?? "", context.req.query("src") ?? ""), context.req.header("range")));
 

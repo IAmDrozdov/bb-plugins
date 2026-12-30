@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promis
 import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
-import { hasMediaScript, withBase, withMediaScript } from "./media-frame.ts";
+import { hasMediaScript, withBase, withMediaScript, withoutWorkers } from "./media-frame.ts";
 import { findMedia, mediaPart, mediaResponse, type MediaFile } from "./media.ts";
 
 let base: string;
@@ -112,4 +112,8 @@ test("a long run of comments or spaces before the doctype takes no time", () => 
   withBase(`${"<!-- a -->".repeat(50_000)}${" ".repeat(50_000)}<p>`, "http://127.0.0.1/");
   withBase("<base ".repeat(50_000), "http://127.0.0.1/");
   assert.ok(performance.now() - started < 1000);
+});
+
+test("service workers are taken away before the page's own scripts, and the doctype stays first", () => {
+  assert.match(withoutWorkers("<!doctype html><script>a()</script>"), /^<!doctype html><script>delete [^<]*<\/script><script>a\(\)/);
 });

@@ -22,6 +22,8 @@ const LEAST_HEIGHT = 160;
 const BORDERS = 2;
 const PAGE_URL = "/api/v1/plugins/reply-forms/http/report";
 
+const openPage = (file: string) => window.open(`${PAGE_URL}?file=${encodeURIComponent(file)}`, "_blank", "noopener,noreferrer");
+
 type Report = PluginRpcResult<(typeof rpcContract)["report_read"]>;
 
 /** A page with this tag fits itself to its window. Its `content` says at which height the page needs no shrinking. */
@@ -181,7 +183,7 @@ export function ReportDirective({ attributes, source }: PluginMessageDirectivePr
       icon: "browser",
       label: t.reportOpen,
       menuLabel: t.reportActions,
-      run: () => window.open(`${PAGE_URL}?file=${encodeURIComponent(file)}`, "_blank", "noopener,noreferrer"),
+      run: () => openPage(file),
     });
     const reload = addMenuItem(toolbar.current, {
       id: "reload",
@@ -216,7 +218,7 @@ export function ReportDirective({ attributes, source }: PluginMessageDirectivePr
     if (shown && preview.current !== null) return addWidthGrips(preview.current, t.reportWidth);
   }, [shown, t]);
 
-  const note = (text: string, extra?: readonly string[]) => (
+  const note = (text: string, extra?: readonly string[], inBrowser = false) => (
     <div className="my-3 [overflow-wrap:anywhere] rounded-lg border border-border bg-card p-3 text-sm text-card-foreground">
       <p className="text-destructive">{text}</p>
       {extra === undefined || extra.length === 0 ? null : (
@@ -225,6 +227,11 @@ export function ReportDirective({ attributes, source }: PluginMessageDirectivePr
         </p>
       )}
       <code className="mt-2 block break-all font-mono text-xs text-muted-foreground">{source}</code>
+      {inBrowser ? (
+        <Button type="button" size="sm" variant="outline" className="mt-3 pointer-coarse:h-10" onClick={() => openPage(file)}>
+          {t.reportOpen}
+        </Button>
+      ) : null}
     </div>
   );
 
@@ -232,7 +239,7 @@ export function ReportDirective({ attributes, source }: PluginMessageDirectivePr
   if (failure !== null) return note(failure);
   if (report === null) return <p ref={loading} className="my-3 text-sm text-muted-foreground">{t.reportLoading}</p>;
   if (report.kind === "error") {
-    return note(t.reportErrors[report.code], report.code === "not-allowed" ? report.roots : undefined);
+    return note(t.reportErrors[report.code], report.code === "not-allowed" ? report.roots : undefined, report.code === "too-large");
   }
 
   const collapsed = clampHeight(attributes.height);

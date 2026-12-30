@@ -106,6 +106,12 @@ function doctypeEnd(html: string): number {
   return end + 1;
 }
 
+/** A sandboxed page has `navigator.serviceWorker`, but reading it throws and stops the page's script. Without it a page's own check works. */
+export function withoutWorkers(html: string): string {
+  const at = doctypeEnd(html);
+  return `${html.slice(0, at)}<script>delete Navigator.prototype.serviceWorker</script>${html.slice(at)}`;
+}
+
 /** A page taken from its address into a frame without one: what it names by relative addresses is still found. */
 export function withBase(html: string, address: string): string {
   const own = OWN_BASE.exec(html);
