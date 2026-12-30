@@ -1,10 +1,12 @@
 # bb-plugin-reply-forms
 
-A BB plugin that turns two things an agent writes in a reply into something the reader can use in place:
+A BB plugin that turns what an agent writes in a reply into something the reader can use in place:
 
 - a ` ```questions ` fenced block becomes a form: one group per question, the recommended option selected,
   answers saved as they are picked, and a **Reply** button that sends them to the thread;
-- a `::report{file="…"}` directive becomes the local HTML report itself, in a sandboxed frame.
+- a `::report{file="…"}` directive becomes the local HTML report itself, in a sandboxed frame;
+- a file name in inline code becomes a link that opens the file in the side column;
+- a video in a page or a file bb shows can go to a TV.
 
 Options share a list with thin dividers. Single-choice questions show a checkmark next to the selection,
 multiple-choice questions use checkboxes and recommendations stay labelled after the selection changes.
@@ -17,8 +19,42 @@ A page is 520px tall in the chat and scrolls inside. One with `<meta name="fit-h
 for example, gets all the room between the chat's header and the composer instead, and lays itself out for it. Its script
 writes the height it needs at full size into `content`, and the frame grows no taller. The frame follows the window. A long
 draft in the composer does not squeeze it.
-It shows one button, **Expand**. The **•••** menu holds **Open in browser** and **Reload**, and the Save and
-Narrate items of `inline-vis-wide` when that plugin is installed.
+It shows one button, **Expand**. The **•••** menu holds **Open in browser**, **Play on TV** for a page with videos and
+**Reload**, and the Save and Narrate items of `inline-vis-wide` when that plugin is installed.
+
+### Videos, and a TV
+
+A `<video>` whose address is relative (`src="clips/demo.mp4"`) plays inside the report, with seeking. The file has to lie in the
+report's folder or under it: mp4, m4v, mov or webm, and jpg, png or webp for the poster. A video from the web or inside the page
+as `data:` plays as before.
+
+Each such video has a round button in its corner, **Play on TV**: a list of the Cast devices with a screen in the network of the
+computer that runs bb. The video starts there from the place the reader has reached, and the row above the report becomes a remote:
+pause, place, stop. The page's own player pauses meanwhile and goes on from the TV's place after a stop. The computer talks to the
+TV, not the browser, so the desktop app and a phone away from home have the button too. One video plays at a time; a new one replaces it.
+
+What this opens: while a video is on the TV, the plugin gives that one file at a random address on a random port of the local
+network, and only to that TV's address. It closes with the end, a stop, the remote control of the TV, a lost connection or a
+pause of 30 minutes. bb itself stays closed to the network. The network is searched only when the list opens.
+A file the TV refuses is converted with `ffmpeg`, if this computer has it, into a temporary H.264 copy that is deleted afterwards.
+The computer has to stay awake. The page of **Open in browser** plays videos too, without the TV button.
+From another device behind a sign-in it does not: a sandboxed page has no cookies. In the chat bb's own page then reads the
+files for the report: only the videos and posters written in its HTML, whole, up to 300 MB each. The report's scripts can read
+those copies. On the computer itself there are no copies.
+
+Videos bb shows by itself get the same button, in their left corner, and the remote lies over them: a page in `::inline-vis`,
+and a page or a video file in the side column. For `::inline-vis` the ••• menu has the item too. The file has to lie beside
+the page, on the computer that runs bb. A page written in the message itself has no file, so it has no button.
+
+### File names
+
+bb makes a link of a path it finds in the thread's folder. A bare name (`total.ts`), a path from a deeper folder
+(`cart/total.ts`) and a report (`2026-01-15-summary.html`) stay plain code there, and this plugin links them, with
+the same look. It looks in the thread's folder with its extra folders, then in the thread's storage, then in the **Report
+folders**, and the first place that has the name wins. A name that two files of that place share stays plain. `total.ts:12` and
+`total.ts:12-20` open at those lines. Only a file that exists gets a link. One written after it was named gets it a little later:
+the plugin asks again after 4, 15 and 60 seconds. A click or Enter opens the file in bb's side column. For a thread on another
+machine only bb's own search is asked.
 
 A page loads when its chat is on the screen: in a chat bb keeps hidden it would measure itself as empty.
 For the same reason a `content` under 160 is not believed, and the page gets all the room.
@@ -32,9 +68,19 @@ Files:
 
 - `server.ts` — the backend: saved form answers in `bb.storage.kv`, and `report_read`, which reads an HTML
   file only from the folders the **Report folders** setting allows. `GET /report?file=…` gives the same file to the
-  browser as a page of its own; a CSP sandbox keeps its scripts away from bb.
-- `app.tsx` — registers the code-fence renderer, the message directive and the empty list of messages.
-- `components/questions-fence.tsx`, `components/report-directive.tsx` — the two views.
+  browser as a page of its own; a CSP sandbox keeps its scripts away from bb. `GET /media?file=…&src=…` gives a video or a
+  poster beside that report, in ranges.
+- `lib/media.ts` — which file beside a report may be read, and range requests. `lib/media-frame.ts` — the script inside the report.
+- `lib/cast/` — the TV: `find.ts` looks for devices over mDNS, `wire.ts` and `tv.ts` speak the Cast protocol, `share.ts` gives the
+  file to the TV, `convert.ts` runs `ffmpeg`, `session.ts` holds it together. `components/cast.tsx` — the list and the remote.
+- `components/page-videos.tsx` — bb's side of a framed page with videos, for a report and for bb's own pages.
+- `lib/previews.ts`, `components/preview-videos.tsx` — the pages and video files bb shows by itself. A page gets the script through
+  the frame's `srcdoc`; one in the side column is read from its address first. They rely on `[data-inline-vis-frame]` with bb's
+  link in its first `div`, and on addresses under `/api/v1/` (`lib/page-address.ts`). Without them there is no button.
+- `lib/file-names.ts`, `lib/find-files.ts`, `lib/file-links.ts`, `components/file-links.tsx` — which code names a file, where it
+  lies, the marks in the chat and the opening. They rely on `[data-thread-window]` and `[data-timeline-row-id]`.
+- `app.tsx` — registers all of it, and the empty list of messages.
+- `components/questions-fence.tsx`, `components/report-directive.tsx` — the views of the block and the directive.
 - `lib/frame-menu.ts`, `lib/frame-menu.css` — the ••• menu, the same files as in `inline-vis-wide`.
 - `lib/frame-width.ts`, `lib/frame-width.css` — the grips on the edges, the same files as in `inline-vis-wide`.
 - `lib/chat-room.ts` — how much height the chat has for a document. It relies on bb's `data-page-scroll-viewport` and
@@ -42,7 +88,7 @@ Files:
 - `lib/questions.ts` — the block's schema, the saved state and the reply text.
 - `lib/composer-send.ts` — sends the reply through the thread's composer: it waits until the composer has
   rendered the text, because bb refuses a submit it checks against the empty one.
-- `lib/*.test.ts` and `server.test.ts` run with `npm test`.
+- `lib/*.test.ts`, `lib/cast/*.test.ts` and `server.test.ts` run with `npm test`. The TV in them is made up.
 - `skills/reply-forms/SKILL.md` — tells agents how to write the block and the directive. BB imports it into
   agent threads automatically.
 - `PLUGIN_OVERVIEW.md` — the store listing text. See [Store listing](#store-listing).

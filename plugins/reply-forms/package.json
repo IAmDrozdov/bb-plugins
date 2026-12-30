@@ -10,13 +10,13 @@
     "bbPluginSdk": ">=0.6.216"
   },
   "scripts": {
-    "test": "node --test lib/chat-room.test.ts lib/questions.test.ts lib/composer-send.test.ts server.test.ts",
+    "test": "node --test lib/chat-room.test.ts lib/questions.test.ts lib/composer-send.test.ts lib/media.test.ts lib/page-address.test.ts lib/file-names.test.ts lib/find-files.test.ts lib/cast/wire.test.ts lib/cast/find.test.ts lib/cast/view.test.ts lib/cast/session.test.ts server.test.ts",
     "typecheck": "tsc --noEmit",
     "build": "bb plugin build"
   },
   "bb": {
     "name": "Reply Forms",
-    "description": "Answer an agent's questions in a form inside its reply, and see a local HTML report in the chat.",
+    "description": "Answer an agent's questions in a form inside its reply, see a local HTML report in the chat, and open the files it names.",
     "branding": {
       "icon": "ListTodo"
     },

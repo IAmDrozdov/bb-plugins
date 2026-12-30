@@ -8,6 +8,7 @@ const ICONS = {
   code: "m16 18 6-6-6-6M8 6l-6 6 6 6",
   reload: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5",
   bookmark: "m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z",
+  cast: "M3 8V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4M3 20h.01",
   speaker: "M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14",
   more: "M5 12h.01M12 12h.01M19 12h.01",
 };
@@ -58,9 +59,9 @@ function icon(name: keyof typeof ICONS): SVGSVGElement {
 const enabledItems = (panel: Element) =>
   Array.from(panel.querySelectorAll<HTMLButtonElement>("[data-frame-menu-item]:not(:disabled, [hidden])"));
 
-/** Escape belongs to an open menu first, then to the full-window view. */
+/** Escape belongs to an open menu or list of TVs first, then to the full-window view. */
 export function isMenuOpen(frame: Element): boolean {
-  return frame.querySelector("[data-frame-menu-panel]:popover-open") !== null;
+  return frame.querySelector(":is([data-frame-menu-panel], [data-cast-menu]):popover-open") !== null;
 }
 
 function createMenu(toolbar: Element, label: string): HTMLElement {

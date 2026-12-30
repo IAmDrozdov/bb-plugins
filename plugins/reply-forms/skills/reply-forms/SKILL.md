@@ -93,4 +93,13 @@ After the file exists, write this directive on its own line, outside any code fe
 - The frame is wider than the message text, up to 1100 pixels when the chat pane has the room, and the reader can drag its edge to another width. Expand fills the whole window; Collapse returns it to the reply.
 - The reader already sees the page, so do not also describe it or add a link to the same file.
 - The page runs in a sandboxed frame: its scripts and forms work, and it cannot reach bb, storage or pop-ups.
+- A video goes into the report as a file, not as `data:`: put it in the report's folder or under it and write a relative address,
+  `<video controls playsinline preload="metadata" poster="demo/1.jpg" src="demo/1.mp4"></video>`. It plays in the frame, and the
+  reader can send it to a TV with the button on it. H.264 in mp4 plays everywhere; mov and webm work too.
 - A file in the workspace or in thread storage belongs to `::inline-vis`, not to this directive.
+
+## File names in a reply
+
+Name a file in inline code, `total.ts:12` or `2026-01-15-summary.html`: it becomes a link that opens in the side column. bb looks in the
+thread's folder, its storage and the report folders. When several files share a name, write enough of the path to tell them
+apart; a file elsewhere needs its whole path.

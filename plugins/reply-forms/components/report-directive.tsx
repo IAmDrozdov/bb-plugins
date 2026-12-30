@@ -3,16 +3,18 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { experimental_WideBlock as WideBlock, useRpc } from "@get-bb/plugin-sdk/app";
 import type { PluginMessageDirectiveProps, PluginRpcResult } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
+import { usePageVideos } from "@/components/page-videos";
 import { Button } from "@/components/ui/button";
+import { BRIDGE } from "@/lib/bridge";
 import { openFocusView, type FocusView } from "@/lib/focus-view";
 import { watchRoom } from "@/lib/chat-room";
 import { addMenuItem, isMenuOpen } from "@/lib/frame-menu";
 import { addWidthGrips } from "@/lib/frame-width";
+import { mediaUrl, withMediaScript } from "@/lib/media-frame";
 import { mobileReport } from "@/lib/mobile-report";
 import { strings } from "@/lib/strings";
 import "./report-preview.css";
 
-const BRIDGE = "bb-reply-forms";
 const DEFAULT_HEIGHT = 520;
 /** A deck that says less was measured while bb kept its chat hidden: only its margins had a size. */
 const LEAST_HEIGHT = 160;
@@ -94,6 +96,10 @@ export function ReportDirective({ attributes, source }: PluginMessageDirectivePr
     };
   }, [rpc, file, reloads]);
 
+  const place = report?.kind === "html" ? report.path : null;
+  const html = report?.kind === "html" ? report.content : null;
+  const videos = usePageVideos({ frame, page: place, html, fileUrl: mediaUrl, side: "right", t });
+
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (frame.current === null || event.source !== frame.current.contentWindow) return;
@@ -115,13 +121,8 @@ export function ReportDirective({ attributes, source }: PluginMessageDirectivePr
         setFitHeight(Math.ceil(message.height));
       }
       // The page is untrusted: a link opens only from the reader's own click inside it.
-      if (
-        message.type === "open" &&
-        typeof message.url === "string" &&
-        /^https?:\/\//.test(message.url) &&
-        navigator.userActivation?.isActive === true &&
-        document.activeElement === frame.current
-      ) {
+      const clicked = navigator.userActivation?.isActive === true && document.activeElement === frame.current;
+      if (message.type === "open" && typeof message.url === "string" && /^https?:\/\//.test(message.url) && clicked) {
         window.open(message.url, "_blank", "noopener,noreferrer");
       }
     };
@@ -129,8 +130,10 @@ export function ReportDirective({ attributes, source }: PluginMessageDirectivePr
     return () => window.removeEventListener("message", onMessage);
   }, [collapse]);
 
-  const html = report?.kind === "html" ? report.content : null;
-  const srcDoc = useMemo(() => (html === null ? null : withFrameScript(mobileReport(html))), [html]);
+  const srcDoc = useMemo(
+    () => (html === null || place === null ? null : withFrameScript(withMediaScript(mobileReport(html), { report: place, cast: t.castTitle }))),
+    [html, place, t],
+  );
 
   const shown = html !== null && failure === null;
   const fits = html !== null && html.includes(FIT);
@@ -194,6 +197,21 @@ export function ReportDirective({ attributes, source }: PluginMessageDirectivePr
     };
   }, [shown, file, t]);
 
+  const { found, pick } = videos;
+  useLayoutEffect(() => {
+    if (!shown || !found || toolbar.current === null) return;
+    const row = toolbar.current;
+    const item = addMenuItem(row, {
+      id: "cast",
+      order: 25,
+      icon: "cast",
+      label: t.castTitle,
+      menuLabel: t.reportActions,
+      run: () => pick(row.getBoundingClientRect()),
+    });
+    return () => item.remove();
+  }, [shown, found, pick, t]);
+
   useLayoutEffect(() => {
     if (shown && preview.current !== null) return addWidthGrips(preview.current, t.reportWidth);
   }, [shown, t]);
@@ -224,9 +242,16 @@ export function ReportDirective({ attributes, source }: PluginMessageDirectivePr
     <WideBlock fit="fill" className="my-3">
       <div ref={preview} data-report-frame="">
         <div className="mb-1.5 flex items-center justify-between gap-3">
-          <span className="min-w-0 truncate font-mono text-xs text-muted-foreground" title={report.path}>
-            {report.name}
-          </span>
+          <div data-report-name="">
+            <span
+              data-away={videos.remote === null ? undefined : ""}
+              className="truncate font-mono text-xs text-muted-foreground"
+              title={report.path}
+            >
+              {report.name}
+            </span>
+            {videos.remote}
+          </div>
           <span ref={toolbar} data-report-toolbar="" className="relative flex shrink-0 items-center gap-1">
             <Button
               ref={toggle}
@@ -256,6 +281,7 @@ export function ReportDirective({ attributes, source }: PluginMessageDirectivePr
         ) : (
           <div className="rounded-lg border border-border bg-white" style={{ height }} />
         )}
+        {videos.menu}
       </div>
     </WideBlock>
   );

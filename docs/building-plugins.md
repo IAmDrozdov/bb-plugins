@@ -103,6 +103,9 @@ Targets: motion starts within two frames of the click, no dropped frames, no wor
 - bb's markup is not a contract. Keep the selectors in one file, list them in the plugin's README, test against a
   copy of the markup (`background-tasks/test/sidebar-dom.test.ts`), and show nothing when they are missing.
 - bb draws and removes rows at any time. Hold no element longer than one read.
+- A framed page of bb's own takes a script through its `srcdoc`, set when the frame appears: bb sets it again only when the page
+  changes. In a frame with an address Chrome drops the `srcdoc` when that address's page arrives at the same moment: let the page
+  say that it is there, and set it again when it does not (`reply-forms/lib/previews.ts`).
 - Press bb's own button instead of copying what it does, and look at its side effects: the fold button of the message field
   clears the selection of the page, and a selection put back into an editor takes the focus (`small-input/fold.ts`).
 - A thread row is covered by a transparent link, so hover and clicks land on the link, not on the name under it.
@@ -132,6 +135,10 @@ Targets: motion starts within two frames of the click, no dropped frames, no wor
   be undone (a deploy, a deletion) needs a check on the host, not only a question on the page.
 - A framed page may ask for something only while it has the focus and the user has just clicked in it
   (`reply-forms/components/report-directive.tsx`).
+- A sandboxed frame sends no cookies, so behind a sign-in its own requests are refused. bb's page reads the file and hands it
+  over as a blob (`reply-forms/lib/media-frame.ts`).
+- bb listens on this machine alone. A port open to the network gives one file to one address and closes with the job
+  (`reply-forms/lib/cast/share.ts`).
 - Agent text inside a message sent in the user's name stays on one line (`formatReply` in `reply-forms`).
 - Start processes with an argument list, never through a shell. Git runs with `core.fsmonitor` off, because a
   repository's config can name a command (`start-presets/git.ts`).

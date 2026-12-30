@@ -31,6 +31,13 @@ const russian: typeof english = {
   removeFailed: "Не удалось убрать отчёт.",
 };
 
+/** The page without what reply-forms adds to one with videos, so the same page is the same version with and without it. */
+function withoutVideoScript(html: string): string {
+  const start = html.indexOf("<style data-bb-videos>");
+  const end = start === -1 ? -1 : html.indexOf("</script>", html.indexOf("<script data-bb-videos>", start));
+  return end === -1 ? html : html.slice(0, start) + html.slice(end + "</script>".length);
+}
+
 /** One item that saves the version on screen and takes it back: a second click undoes a misclick. */
 export function addSaveItem(frame: Element, toolbar: Element, menuLabel: string, signal: AbortSignal) {
   const row = frame.closest<HTMLElement>("[data-timeline-row-id]");
@@ -44,7 +51,11 @@ export function addSaveItem(frame: Element, toolbar: Element, menuLabel: string,
   let busy = false;
   let lookup = 0;
 
-  const page = () => frame.querySelector("iframe")?.srcdoc ?? "";
+  const page = () => {
+    const html = frame.querySelector("iframe")?.srcdoc ?? "";
+    // A report needs that script to find its videos, bb's own page does not.
+    return frame.hasAttribute("data-report-frame") ? html : withoutVideoScript(html);
+  };
   function sourceKey() {
     const path = frame.querySelector("[data-report-toolbar]")
       ? frame.querySelector<HTMLElement>("span[title]")?.title

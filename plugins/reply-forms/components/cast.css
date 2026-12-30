@@ -1,0 +1,176 @@
+/* The TV controls of a report's video (cast.tsx). */
+[data-cast-menu], [data-cast-remote] { -webkit-app-region: no-drag; app-region: no-drag; }
+
+[data-cast-menu] {
+  position: fixed;
+  left: auto;
+  box-sizing: border-box;
+  width: 264px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  margin: 0;
+  padding: 5px;
+  overflow: hidden auto;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  outline: none;
+  background: var(--popover, var(--background));
+  color: var(--foreground);
+  box-shadow: 0 12px 36px rgb(0 0 0 / .16), 0 2px 6px rgb(0 0 0 / .08);
+  font: 13px/1.35 system-ui, -apple-system, sans-serif;
+  opacity: 0;
+  transform: scale(.94);
+  transform-origin: top right;
+  transition: opacity 180ms ease, transform 260ms cubic-bezier(.32, .72, 0, 1);
+}
+[data-cast-menu]:popover-open { opacity: 1; transform: none; }
+@starting-style {
+  [data-cast-menu]:popover-open { opacity: 0; transform: scale(.94); }
+}
+
+[data-cast-growing] { overflow: hidden; transition: height 350ms cubic-bezier(.32, .72, 0, 1); }
+[data-cast-title] { padding: 6px 9px 4px; color: var(--muted-foreground); font-size: 11px; font-weight: 600; }
+[data-cast-note] { display: flex; align-items: center; gap: 10px; padding: 7px 9px; color: var(--muted-foreground); }
+
+[data-cast-menu] button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  text-align: start;
+  cursor: pointer;
+}
+[data-cast-menu] button:is(:hover, :focus-visible) { background: var(--state-hover); outline: none; }
+[data-cast-menu] button > span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+[data-cast-menu] small { color: var(--muted-foreground); font-size: 11px; }
+[data-cast-menu] svg { color: var(--muted-foreground); }
+
+[data-cast-icon] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+[data-cast-icon="play"], [data-cast-icon="stop"] { fill: currentColor; }
+[data-cast-icon="pause"] { stroke-width: 3.4; }
+
+[data-cast-spinner] {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--border);
+  border-top-color: var(--muted-foreground);
+  border-radius: 50%;
+  animation: bb-cast-turn 800ms linear infinite;
+}
+@keyframes bb-cast-turn { to { transform: rotate(1turn); } }
+
+/* The report's name and the remote share one cell: neither the row nor its buttons move. */
+[data-report-name] { display: grid; flex: 1; align-items: center; min-width: 0; }
+[data-report-name] > * { grid-area: 1 / 1; min-width: 0; transition: opacity 200ms ease; }
+[data-report-name] > [data-away] { opacity: 0; visibility: hidden; }
+
+[data-cast-remote] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  font: 12px/1 system-ui, -apple-system, sans-serif;
+  animation: bb-cast-in 200ms ease;
+}
+@keyframes bb-cast-in { from { opacity: 0; } }
+[data-cast-remote] > svg { color: #0a84ff; }
+[data-cast-remote][data-phase="failed"] > svg { color: var(--destructive); }
+[data-cast-device] { flex: 0 1 auto; min-width: 0; overflow: hidden; font-weight: 600; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+[data-cast-text] { flex: 1; min-width: 0; overflow: hidden; color: var(--muted-foreground); line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+[data-cast-time] { flex: none; color: var(--muted-foreground); font-variant-numeric: tabular-nums; white-space: nowrap; }
+[data-cast-remote] input { flex: 1 1 80px; min-width: 48px; accent-color: #0a84ff; cursor: pointer; }
+[data-cast-remote] button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  cursor: pointer;
+}
+[data-cast-remote] button:is(:hover, :focus-visible) { background: var(--state-hover); outline: none; }
+
+/* A page bb shows by itself has no row above it: the remote lies over its corner (preview-videos.tsx). */
+[data-cast-place] { position: relative; z-index: 3; display: block; height: 0; container: cast-place / inline-size; }
+[data-cast-float] {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  box-sizing: border-box;
+  width: min(420px, 100% - 20px);
+  padding: 3px 6px 3px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--popover, var(--background));
+  color: var(--foreground);
+  box-shadow: 0 6px 20px rgb(0 0 0 / .14), 0 1px 3px rgb(0 0 0 / .08);
+  animation: bb-cast-in 200ms ease;
+}
+[data-cast-button] {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / .55);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  color: #fff;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 200ms ease, background 200ms ease;
+}
+[data-cast-place]:has(+ video:hover) > [data-cast-button], [data-cast-button]:is(:hover, :focus-visible) { opacity: 1; }
+[data-cast-button]:hover { background: rgb(0 0 0 / .72); }
+[data-cast-button]:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+@media (hover: none) {
+  [data-cast-button] { width: 42px; height: 42px; opacity: 1; }
+}
+/* In a narrow chat the remote goes under the row with bb's own controls. */
+@media (min-width: 641px) and (pointer: fine) {
+  @container cast-place (max-width: 640px) {
+    [data-inline-vis-frame] [data-cast-float] { top: 48px; }
+  }
+}
+/* On a phone inline-vis-wide puts that row above the page, with this gap. */
+@media (pointer: coarse), (max-width: 640px) {
+  [data-inline-vis-frame] > [data-cast-place] { margin-bottom: -6px; }
+}
+
+/* The device was chosen a moment ago: in a narrow chat its name gives way to the controls, and the full time to the slider. */
+@container report (max-width: 460px) {
+  [data-cast-time] > span { display: none; }
+  [data-cast-remote]:is([data-phase="playing"], [data-phase="paused"], [data-phase="buffering"]) > :is(svg, [data-cast-device]) { display: none; }
+  [data-cast-remote]:is([data-phase="connecting"], [data-phase="converting"], [data-phase="failed"]) > [data-cast-device] { display: none; }
+}
+@container cast-place (max-width: 440px) {
+  [data-cast-time] > span { display: none; }
+  [data-cast-remote]:is([data-phase="playing"], [data-phase="paused"], [data-phase="buffering"]) > [data-cast-device] { display: none; }
+  [data-cast-remote]:is([data-phase="connecting"], [data-phase="converting"], [data-phase="failed"]) > [data-cast-device] { display: none; }
+}
+@media (pointer: coarse) {
+  [data-cast-remote] { height: 44px; gap: 4px; }
+  [data-cast-remote] button { width: 42px; height: 42px; }
+  [data-cast-remote] input { height: 42px; }
+  [data-cast-menu] button { min-height: 46px; font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-cast-menu], [data-cast-growing], [data-cast-button], [data-report-name] > * { transition: none; }
+  [data-cast-remote], [data-cast-float], [data-cast-spinner] { animation: none; }
+}

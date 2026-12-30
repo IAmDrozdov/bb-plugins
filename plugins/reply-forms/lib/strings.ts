@@ -32,6 +32,20 @@ export interface Strings {
   reportWidth: string;
   reportAllowed: string;
   reportErrors: Record<"bad-path" | "not-html" | "not-found" | "not-allowed" | "too-large", string>;
+  fileFailed: string;
+  castTitle: string;
+  castSearching: string;
+  castNothing: string;
+  castAgain: string;
+  castConnecting: string;
+  castConverting: string;
+  castPlay: string;
+  castPause: string;
+  castStop: string;
+  castHide: string;
+  castPosition: string;
+  castOn: (device: string) => string;
+  castErrors: Record<"no-file" | "no-device" | "unreachable" | "unplayable" | "blocked" | "lost", string>;
 }
 
 function ruQuestions(n: number): string {
@@ -78,6 +92,27 @@ const ru: Strings = {
     "not-allowed": "Файл лежит вне папок, которые плагину разрешено показывать.",
     "too-large": "Отчёт больше 5 МБ.",
   },
+  fileFailed: "Не удалось открыть файл в этом треде.",
+  castTitle: "На телевизор",
+  castSearching: "Ищу устройства…",
+  castNothing: "Ничего не нашлось. Телевизор и компьютер с bb должны быть в одной сети.",
+  castAgain: "Искать снова",
+  castConnecting: "Подключаюсь…",
+  castConverting: "Телевизор не понял формат, перекодирую…",
+  castPlay: "Продолжить",
+  castPause: "Пауза",
+  castStop: "Остановить показ",
+  castHide: "Скрыть",
+  castPosition: "Место в видео",
+  castOn: (device) => `Видео на экране «${device}»`,
+  castErrors: {
+    "no-file": "Файла видео нет рядом со страницей.",
+    "no-device": "Устройство пропало из сети.",
+    unreachable: "Устройство не отвечает.",
+    unplayable: "Устройство не смогло показать это видео.",
+    blocked: "Устройство не открыло файл. Возможно, мешает файрвол компьютера с bb.",
+    lost: "Связь с устройством прервалась.",
+  },
 };
 
 const en: Strings = {
@@ -114,6 +149,27 @@ const en: Strings = {
     "not-found": "The report file was not found.",
     "not-allowed": "The file is outside the folders this plugin may show.",
     "too-large": "The report is larger than 5 MB.",
+  },
+  fileFailed: "Could not open the file in this thread.",
+  castTitle: "Play on TV",
+  castSearching: "Looking for devices…",
+  castNothing: "Nothing found. The TV and the computer with bb must be in the same network.",
+  castAgain: "Look again",
+  castConnecting: "Connecting…",
+  castConverting: "The TV cannot read this format, converting…",
+  castPlay: "Play",
+  castPause: "Pause",
+  castStop: "Stop",
+  castHide: "Hide",
+  castPosition: "Position in the video",
+  castOn: (device) => `Video on “${device}”`,
+  castErrors: {
+    "no-file": "The video is not beside the page.",
+    "no-device": "The device is no longer in the network.",
+    unreachable: "The device does not answer.",
+    unplayable: "The device could not play this video.",
+    blocked: "The device did not open the file. The firewall of the computer with bb may be in the way.",
+    lost: "The connection to the device was lost.",
   },
 };
 
