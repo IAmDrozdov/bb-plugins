@@ -12,8 +12,8 @@ export interface SidebarDom {
   rows: Elements;
   /** The box around each thread row's title text, by thread id; missing while the thread is being renamed. */
   titles: Elements;
-  /** The fold arrow in Pinned's header, which follows the name. */
-  pinnedArrow: HTMLElement | null;
+  /** The fold arrow in each group's header, which follows the name; keys as in `headers`. */
+  arrows: Elements;
   /** The box bb's thread list scrolls in; null while the sidebar shows something else. */
   list: HTMLElement | null;
   /** The footer item of the notification switch; null while it is in More. */
@@ -22,13 +22,14 @@ export interface SidebarDom {
 
 export const BELL = '[data-footer-item="plugin:start-presets/notify"]';
 
-const EMPTY: SidebarDom = { groups: new Map(), headers: new Map(), rows: new Map(), titles: new Map(), pinnedArrow: null, list: null, bell: null };
+const EMPTY: SidebarDom = { groups: new Map(), headers: new Map(), rows: new Map(), titles: new Map(), arrows: new Map(), list: null, bell: null };
 
 function readDom(): SidebarDom {
   const groups = new Map<string, HTMLElement>();
   const headers = new Map<string, HTMLElement>();
   const rows = new Map<string, HTMLElement>();
   const titles = new Map<string, HTMLElement>();
+  const arrows = new Map<string, HTMLElement>();
   for (const group of Array.from(document.querySelectorAll<HTMLElement>("[data-sidebar-visibility-group]"))) {
     const key = group.dataset.sidebarVisibilityGroup;
     if (key === undefined || group.dataset.startPresetsThreads !== undefined) continue;
@@ -42,7 +43,10 @@ function readDom(): SidebarDom {
   );
   const pinnedHeader = pinned?.querySelector<HTMLElement>(":scope > span");
   if (pinnedHeader) headers.set("pinned", pinnedHeader);
-  const pinnedArrow = pinnedHeader?.querySelector<HTMLElement>(":scope > button[aria-expanded]") ?? null;
+  for (const [key, header] of headers) {
+    const arrow = header.querySelector<HTMLElement>(":scope > button[aria-expanded]");
+    if (arrow !== null) arrows.set(key, arrow);
+  }
   for (const link of Array.from(document.querySelectorAll<HTMLElement>("a[data-sidebar-thread-id]"))) {
     const id = link.dataset.sidebarThreadId;
     if (id === undefined || link.parentElement === null) continue;
@@ -51,12 +55,12 @@ function readDom(): SidebarDom {
     if (title) titles.set(id, title);
   }
   const list = document.querySelector('[data-bb-plugin="thread-list"]')?.closest<HTMLElement>('[data-sidebar="content"]') ?? null;
-  return { groups, headers, rows, titles, pinnedArrow, list, bell: document.querySelector<HTMLElement>(BELL) };
+  return { groups, headers, rows, titles, arrows, list, bell: document.querySelector<HTMLElement>(BELL) };
 }
 
-const PARTS = ["groups", "headers", "rows", "titles"] as const;
+const PARTS = ["groups", "headers", "rows", "titles", "arrows"] as const;
 
-const sameDom = (a: SidebarDom, b: SidebarDom): boolean => a.list === b.list && a.bell === b.bell && a.pinnedArrow === b.pinnedArrow && PARTS.every((part) => sameElements(a[part], b[part]));
+const sameDom = (a: SidebarDom, b: SidebarDom): boolean => a.list === b.list && a.bell === b.bell && PARTS.every((part) => sameElements(a[part], b[part]));
 
 function sameElements(a: Elements, b: Elements): boolean {
   const other = [...b];

@@ -1,7 +1,7 @@
 // Everything the plugin adds to bb's sidebar list.
 import { useMemo } from "react";
 import { experimental_useSidebarThreads } from "@get-bb/plugin-sdk/app";
-import { countActivity, markAsking, markReady, rowActivity } from "./activity";
+import { countActivity, countThreads, markAsking, markReady, rowActivity } from "./activity";
 import { useAsking } from "./asking";
 import { Dots, DOTS_CSS, GroupActivity } from "./dots";
 import { useFullWidthDrawer } from "./drawer";
@@ -88,11 +88,12 @@ export function Sidebar() {
   const threadById = useMemo(() => new Map(threads.map((thread) => [thread.id, thread])), [threads]);
   const names = new Map(projects.filter((project) => !project.isPersonal).map((project) => [project.id, project.name]));
   const members = new Map<string, typeof threads>();
-  const activity = countActivity(threads, new Set(projects.filter((project) => project.isPersonal).map((project) => project.id)), members);
+  const personalIds = new Set(projects.filter((project) => project.isPersonal).map((project) => project.id));
+  const activity = countActivity(threads, personalIds, members);
+  const totals = countThreads(threads, personalIds);
   const personal = projects.find((project) => project.isPersonal);
   // Grouped by project, bb draws Threads only when it has a thread to list; grouped otherwise there are no project groups.
   const isThreadsDropped = !dom.groups.has(THREADS) && [...dom.groups.keys()].some((key) => key.startsWith("project:"));
-  const pinned = threads.filter((thread) => thread.isPinned && !thread.isHidden && !thread.isArchived).length;
   const rows = rowActivity(threads, (id) => dom.rows.has(id));
   return (
     <>
@@ -106,11 +107,14 @@ export function Sidebar() {
           </Inside>
         );
       })}
-      {dom.pinnedArrow === null || pinned === 0 ? null : (
-        <Inside parent={dom.pinnedArrow} at="before">
-          <span data-start-presets-count="">({pinned})</span>
-        </Inside>
-      )}
+      {[...dom.arrows].map(([key, arrow]) => {
+        const total = totals.get(key);
+        return total === undefined ? null : (
+          <Inside key={key} parent={arrow} at="before">
+            <span data-start-presets-count="">({total})</span>
+          </Inside>
+        );
+      })}
       {[...dom.rows].map(([id, row]) => {
         const thread = threadById.get(id);
         return thread === undefined ? null : (

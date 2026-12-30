@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { countActivity, markAsking, markReady, rowActivity, stateOf, sumActivity, type ActivityThread } from "../activity.ts";
+import { countActivity, countThreads, markAsking, markReady, rowActivity, stateOf, sumActivity, type ActivityThread } from "../activity.ts";
 
 let nextId = 0;
 const thread = (over: Partial<ActivityThread>): ActivityThread => ({
@@ -160,4 +160,25 @@ test("a thread marked ready stays so after it is read, and gives way only to liv
     plain: "done",
   });
   assert.deepEqual(countActivity(marked, new Set()).get("project:a"), { working: 1, waiting: 1, done: 1, failed: 1, ready: 2 });
+});
+
+test("counts the threads of a group without children, archived and hidden ones", () => {
+  const totals = countThreads(
+    [
+      thread({ id: "root" }),
+      thread({ parentThreadId: "root" }),
+      thread({ projectId: "b", parentThreadId: "root" }),
+      thread({ isArchived: true }),
+      thread({ isHidden: true }),
+      thread({ isPinned: true }),
+      thread({ parentThreadId: "root", isPinned: true }),
+      thread({ projectId: "personal" }),
+      // Its parent is not listed, so it is a row of its own.
+      thread({ id: "old", projectId: "c", isArchived: true }),
+      thread({ projectId: "c", parentThreadId: "old" }),
+      thread({ projectId: "empty", isArchived: true }),
+    ],
+    new Set(["personal"]),
+  );
+  assert.deepEqual(Object.fromEntries(totals), { "project:a": 1, pinned: 2, threads: 1, "project:c": 1 });
 });

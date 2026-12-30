@@ -58,6 +58,29 @@ function* lineage(thread: ActivityThread, byId: ReadonlyMap<string, ActivityThre
 
 const indexById = (threads: readonly ActivityThread[]) => new Map(threads.map((thread) => [thread.id, thread]));
 
+/** The top row a thread is listed in, itself or a parent, and the key of the group that row is in. */
+function placeOf(thread: ActivityThread, byId: ReadonlyMap<string, ActivityThread>, personalProjectIds: ReadonlySet<string>): { row: ActivityThread; key: string } {
+  // bb lists a child thread under its parent, whatever project the child is in; a pinned one is a row of its own.
+  let row = thread;
+  for (const each of lineage(thread, byId)) {
+    if (!each.isHidden && !each.isArchived) row = each;
+    if (each.isPinned) break;
+  }
+  return { row, key: row.isPinned ? "pinned" : personalProjectIds.has(row.projectId) ? "threads" : `project:${row.projectId}` };
+}
+
+/** Threads per sidebar group without the child threads: the number next to the group's name. */
+export function countThreads(threads: readonly ActivityThread[], personalProjectIds: ReadonlySet<string>): Map<string, number> {
+  const byId = indexById(threads);
+  const groups = new Map<string, number>();
+  for (const thread of threads) {
+    if (thread.isHidden || thread.isArchived) continue;
+    const { row, key } = placeOf(thread, byId, personalProjectIds);
+    if (row === thread) groups.set(key, (groups.get(key) ?? 0) + 1);
+  }
+  return groups;
+}
+
 /**
  * Counts by the sidebar group a thread is listed under: `pinned`, `project:<id>`, or `threads` for no project.
  * Child threads count too, so a header always equals the sum of the dots on the rows under it.
@@ -68,13 +91,7 @@ export function countActivity<T extends ActivityThread>(threads: readonly T[], p
   for (const thread of threads) {
     const state = stateOf(thread);
     if (state === null) continue;
-    // bb lists a child thread under its parent, whatever project the child is in; a pinned one is a row of its own.
-    let row: ActivityThread = thread;
-    for (const each of lineage(thread, byId)) {
-      if (!each.isHidden && !each.isArchived) row = each;
-      if (each.isPinned) break;
-    }
-    const key = row.isPinned ? "pinned" : personalProjectIds.has(row.projectId) ? "threads" : `project:${row.projectId}`;
+    const { key } = placeOf(thread, byId, personalProjectIds);
     add(groups, key, state);
     if (members) {
       const group = members.get(key) ?? [];
