@@ -4,6 +4,12 @@ Click **Expand** on an HTML preview to fill the whole window, over the sidebar
 and the chat. Click **Back to chat** to return. Esc does the same while focus is outside the preview:
 bb's preview frame does not forward keys.
 
+Drag the left or right edge of a preview to set its width, from the text column to the whole chat. Both edges move, and
+every preview takes that width, `::report` frames of Reply Forms too. The last 16px a side snap to the whole chat,
+and then it fills the chat in every window. A double click on the edge brings the usual width back. The browser keeps it in
+`localStorage` (`bb-chat-document-width`). The grips are `frame-width.ts` with `frame-width.css`,
+the same files as in `reply-forms/lib`.
+
 Everything else is in the **•••** menu beside Expand: **Open in browser** (previews of a file), **Open in sidebar**
 or **Show source** (bb's own button, moved here), **Save** and **Narrate**. On a `::report` frame of Reply Forms the
 same menu also holds that plugin's items; either plugin works alone. The menu is `frame-menu.ts` with

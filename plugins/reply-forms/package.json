@@ -10,7 +10,7 @@
     "bbPluginSdk": ">=0.6.216"
   },
   "scripts": {
-    "test": "node --test lib/questions.test.ts lib/composer-send.test.ts server.test.ts",
+    "test": "node --test lib/chat-room.test.ts lib/questions.test.ts lib/composer-send.test.ts server.test.ts",
     "typecheck": "tsc --noEmit",
     "build": "bb plugin build"
   },

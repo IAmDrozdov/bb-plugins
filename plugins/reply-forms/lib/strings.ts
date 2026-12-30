@@ -29,6 +29,7 @@ export interface Strings {
   reportReload: string;
   reportOpen: string;
   reportActions: string;
+  reportWidth: string;
   reportAllowed: string;
   reportErrors: Record<"bad-path" | "not-html" | "not-found" | "not-allowed" | "too-large", string>;
 }
@@ -68,6 +69,7 @@ const ru: Strings = {
   reportReload: "Обновить",
   reportOpen: "Открыть в браузере",
   reportActions: "Действия с отчётом",
+  reportWidth: "Потяните, чтобы изменить ширину. Двойной щелчок вернёт обычную.",
   reportAllowed: "Разрешённые папки (настройка плагина Reply Forms):",
   reportErrors: {
     "bad-path": "Путь к отчёту должен быть абсолютным или начинаться с ~/.",
@@ -104,6 +106,7 @@ const en: Strings = {
   reportReload: "Reload",
   reportOpen: "Open in browser",
   reportActions: "Report actions",
+  reportWidth: "Drag to change the width. Double-click for the usual width.",
   reportAllowed: "Allowed folders (Reply Forms plugin setting):",
   reportErrors: {
     "bad-path": "The report path must be absolute or start with ~/.",

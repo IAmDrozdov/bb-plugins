@@ -1,0 +1,76 @@
+/* The width of a chat document, set by dragging its edge (frame-width.ts). Same file in reply-forms/lib and inline-vis-wide. */
+
+/* The room for a document. Registered: a number of pixels for the parts inside, where cqw means the document. */
+@property --frame-limit {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+/* bb's own formula for a wide block without its 1100px and its margins, 1rem a side. */
+[data-frame-room] {
+  --frame-limit: min(100cqw, calc(var(--md-wide-block-max, 100cqw) + 1rem + var(--md-wide-block-start-offset, 1rem)));
+  /* Free on each side of the document; 100% is its width where this is used. */
+  --frame-gap: calc((var(--frame-limit) - 100%) / 2);
+}
+[data-frame-room="chat"] { --frame-limit: 100cqw; }
+
+/* From the text column to the whole chat. */
+[data-frame-room][data-frame-width] {
+  --frame-shown: clamp(100%, var(--frame-width), max(100%, var(--frame-limit)));
+  --frame-start: var(--md-wide-block-start-offset, calc((100% - var(--frame-shown)) / 2));
+  width: var(--frame-shown) !important;
+  margin-inline: var(--frame-start) calc(100% - var(--frame-shown) - var(--frame-start)) !important;
+}
+
+[data-frame-room][data-frame-gliding] {
+  transition: width 350ms cubic-bezier(.32, .72, 0, 1), margin-inline 350ms cubic-bezier(.32, .72, 0, 1);
+}
+
+[data-frame-grip] {
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  transition: left 200ms ease, right 200ms ease;
+}
+/* Beside the document while its margin has the room. In a tight chat inside it: the left one clear of bb's sidebar handle,
+   the right one clear of the scrollbars of the chat and of the page. The factor turns the clamp into a switch. */
+[data-frame-grip="left"] {
+  left: clamp(-13px, (15px - var(--frame-gap)) * 1000, 4px);
+  width: clamp(9px, (var(--frame-gap) - 15px) * 1000, 14px);
+}
+[data-frame-grip="right"] {
+  right: clamp(-13px, (25px - var(--frame-gap)) * 1000, 16px);
+  width: clamp(10px, (var(--frame-gap) - 25px) * 1000, 14px);
+}
+
+/* Sticky: a tall document keeps its grip in sight. High enough to clear bb's table of contents, which lies over the chat at mid-height. */
+[data-frame-grip] > span {
+  position: sticky;
+  top: 20vh;
+  display: block;
+  width: 5px;
+  height: 48px;
+  margin: 52px auto 24px;
+  border-radius: 3px;
+  background: var(--muted-foreground);
+  opacity: 0;
+  transition: opacity 200ms ease, transform 350ms cubic-bezier(.32, .72, 0, 1);
+}
+:hover > [data-frame-grip] > span { opacity: .35; }
+[data-frame-grip]:hover > span, [data-frame-dragging] > [data-frame-grip] > span { opacity: .8; transform: scaleY(1.2); }
+
+/* The page inside must not take the pointer from the drag. */
+[data-frame-dragging] > iframe { pointer-events: none; }
+
+:popover-open > [data-frame-grip] { display: none; }
+@media (pointer: coarse), (max-width: 640px) {
+  [data-frame-grip] { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-frame-room][data-frame-gliding], [data-frame-grip], [data-frame-grip] > span { transition: none; }
+}

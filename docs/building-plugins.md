@@ -10,7 +10,7 @@ A new lesson goes in as one line under its section, with the file that shows it.
   in `background-tasks`, a day figure in `today`. A new plugin only for a job none of them has.
 - Use a public slot of the SDK when there is one. Change bb's own markup only when there is none.
 - Plugins install one by one, so none imports from another. A file two plugins need is copied byte for byte
-  (`focus-view.ts`, `frame-menu.ts`); change both copies together.
+  (`focus-view.ts`, `frame-menu.ts`, `frame-width.ts`); change both copies together.
 
 | Need | Copy from |
 |---|---|
@@ -19,6 +19,8 @@ A new lesson goes in as one line under its section, with the file that shows it.
 | Keep own rows between bb's rows | `background-tasks/sidebar-dom.ts` |
 | Open a card to the full window and back | `reply-forms/lib/focus-view.ts` |
 | A ••• menu that several plugins add items to, above everything, with keyboard and phone | `reply-forms/lib/frame-menu.ts` |
+| Drag an edge to set a width, over a framed page, with the width kept | `reply-forms/lib/frame-width.ts` |
+| The height a chat document can have between the header and the composer | `reply-forms/lib/chat-room.ts` |
 | An animated SVG chart | `today/usage-chart.ts` |
 | Slow facts for many rows: cache, limit, early answer | `start-presets/chat-git.ts` |
 | Cache of parsed files | `thread-usage/session-cache.ts` |

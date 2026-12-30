@@ -1,6 +1,7 @@
 import { definePluginApp } from "@get-bb/plugin-sdk/app";
 import { openFocusView, type FocusView } from "./focus-view.js";
 import { addMenuItem, isMenuOpen } from "./frame-menu.js";
+import { addWidthGrips } from "./frame-width.js";
 import { addNarrationItem } from "./narrate.js";
 import { addSaveItem, frameSelector, isRussian } from "./save-item.js";
 import { SavedReportsPanel } from "./saved-panel.js";
@@ -74,6 +75,7 @@ export default definePluginApp((app) => {
     id: "wide-html-previews",
     mount({ signal }) {
       let current: { host: HTMLElement; close: () => void } | null = null;
+      const gripRemovals = new WeakMap<Element, () => void>();
 
       function addButtonsToFrame(frame: Element) {
         const isInlineVis = frame.matches(inlineVisFrame);
@@ -83,6 +85,7 @@ export default definePluginApp((app) => {
         if (isInlineVis && frame instanceof HTMLElement && !toolbar.querySelector(`.${buttonClass}, [data-inline-vis-expand]`)) {
           addExpandButton(frame, toolbar);
           addNativeItems(frame, toolbar, menuLabel);
+          gripRemovals.set(frame, addWidthGrips(frame, "Drag to change the width. Double-click for the usual width."));
         }
         if (!toolbar.querySelector('[data-frame-menu-item="save"]')) {
           addSaveItem(frame, toolbar, menuLabel, signal);
@@ -177,6 +180,7 @@ export default definePluginApp((app) => {
 
       return () => {
         observer.disconnect();
+        document.querySelectorAll(inlineVisFrame).forEach((frame) => gripRemovals.get(frame)?.());
         document.querySelectorAll(`.${buttonClass}, ${inlineVisFrame} [data-frame-menu], [data-frame-menu-item="save"], [data-frame-menu-item="narrate"]`)
           .forEach((element) => element.remove());
         // Reply Forms keeps its own items; a menu left with none goes too.

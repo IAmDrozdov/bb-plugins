@@ -279,6 +279,8 @@
 
 /* Always visible, unlike bb's own toolbar: Expand and the ••• menu (frame-menu.ts). */
 [data-inline-vis-frame] > div:has(> .bb-local-inline-vis-expand) {
+  /* Over the grips, which move inside a document as wide as the chat. */
+  z-index: 2;
   gap: 2px;
   padding: 2px;
   opacity: 1;

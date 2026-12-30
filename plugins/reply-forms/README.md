@@ -8,7 +8,16 @@ A BB plugin that turns two things an agent writes in a reply into something the 
 
 Options share a list with thin dividers. Single-choice questions show a checkmark next to the selection,
 multiple-choice questions use checkboxes and recommendations stay labelled after the selection changes.
-The report frame shows one button, **Expand**. The **•••** menu holds **Open in browser** and **Reload**, and the Save and
+The report frame grows past the text column, up to 1100px or the room the chat has (bb's `experimental_WideBlock`).
+Drag its left or right edge to set another width, from the text column to the whole chat: both edges move, and every report
+takes that width, HTML previews too when `inline-vis-wide` is installed. The last 16px a side snap to the whole chat, and then
+it fills the chat in every window. A double click on the edge brings the usual width back. The browser keeps it in
+`localStorage` (`bb-chat-document-width`).
+A page is 520px tall in the chat and scrolls inside. One with `<meta name="fit-height" content="">` in its head, a slide deck
+for example, gets all the room between the chat's header and the composer instead, and lays itself out for it. Its script
+writes the height it needs at full size into `content`, and the frame grows no taller. The frame follows the window. A long
+draft in the composer does not squeeze it.
+It shows one button, **Expand**. The **•••** menu holds **Open in browser** and **Reload**, and the Save and
 Narrate items of `inline-vis-wide` when that plugin is installed.
 
 The footer summarizes selected options before sending. Free text and notes stay in their fields.
@@ -21,6 +30,9 @@ Files:
 - `app.tsx` — registers the code-fence renderer and the message directive.
 - `components/questions-fence.tsx`, `components/report-directive.tsx` — the two views.
 - `lib/frame-menu.ts`, `lib/frame-menu.css` — the ••• menu, the same files as in `inline-vis-wide`.
+- `lib/frame-width.ts`, `lib/frame-width.css` — the grips on the edges, the same files as in `inline-vis-wide`.
+- `lib/chat-room.ts` — how much height the chat has for a document. It relies on bb's `data-page-scroll-viewport` and
+  `data-promptbox`; without them the document gets the window's height less a usual composer.
 - `lib/questions.ts` — the block's schema, the saved state and the reply text.
 - `lib/composer-send.ts` — sends the reply through the thread's composer: it waits until the composer has
   rendered the text, because bb refuses a submit it checks against the empty one.

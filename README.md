@@ -29,8 +29,8 @@ git clone https://github.com/IAmDrozdov/bb-plugins.git ~/.bb/bb-plugins
 | [deep-progress](plugins/deep-progress) | Ход работы треда и его веток, сверка запроса с планом, проверками и правками, оценка срока |
 | [thread-usage](plugins/thread-usage) | Вызовы модели, инструменты и токены треда на одной шкале времени |
 | [security-watch](plugins/security-watch) | Прогоны проверки безопасности прямо в автоматизациях bb: что проверено, что найдено, исправление и твоё решение. Нужен свой движок проверки |
-| [reply-forms](plugins/reply-forms) | Вопросы агента формой в ответе и HTML-отчёт прямо в чате |
-| [inline-vis-wide](plugins/inline-vis-wide) | HTML-превью на всё окно bb, озвучка и сохранение отчётов |
+| [reply-forms](plugins/reply-forms) | Вопросы агента формой в ответе и HTML-отчёт прямо в чате: слайды во всю высоту, ширина меняется за край |
+| [inline-vis-wide](plugins/inline-vis-wide) | HTML-превью на всё окно bb или шире за край, озвучка и сохранение отчётов |
 | [project-notes](plugins/project-notes) | Короткая заметка у каждого проекта |
 | [running-now](plugins/running-now) | Список тредов, которые работают сейчас: сколько идут и какую долю процессора берут. Пауза одного или всех. Режим игры: освободить компьютер и вернуть всё обратно |
 | [force-click](plugins/force-click) | Сильное нажатие на тред в сайдбаре открывает его меню. Для Mac с трекпадом Force Touch |

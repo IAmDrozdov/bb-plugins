@@ -86,7 +86,11 @@ After the file exists, write this directive on its own line, outside any code fe
 - In a reply that also asks questions, the directive goes above the `questions` block: the page is what the user
   reads before answering.
 - `height` is optional: the frame's height in pixels before the reader expands it, 160 to 2000, default 520.
-- Expand uses the available chat pane width and shows more of the report vertically. Collapse returns it to the message column.
+- A page that lays itself out for the height it is given, such as a slide deck, has `<meta name="fit-height" content="">` in
+  its head. Its frame then takes all the room between the chat's header and the composer, about 600 pixels on a laptop, and
+  ignores `height`. The page's script writes into `content` the height at which nothing has to shrink, and the frame gets no
+  taller than that. Make the directive the last line of the reply, or the text after it pushes the top of the page out of sight.
+- The frame is wider than the message text, up to 1100 pixels when the chat pane has the room, and the reader can drag its edge to another width. Expand fills the whole window; Collapse returns it to the reply.
 - The reader already sees the page, so do not also describe it or add a link to the same file.
 - The page runs in a sandboxed frame: its scripts and forms work, and it cannot reach bb, storage or pop-ups.
 - A file in the workspace or in thread storage belongs to `::inline-vis`, not to this directive.

@@ -5,21 +5,29 @@ import type { PluginMessageDirectiveProps, PluginRpcResult } from "@get-bb/plugi
 import type { rpcContract } from "../server";
 import { Button } from "@/components/ui/button";
 import { openFocusView, type FocusView } from "@/lib/focus-view";
+import { watchRoom } from "@/lib/chat-room";
 import { addMenuItem, isMenuOpen } from "@/lib/frame-menu";
+import { addWidthGrips } from "@/lib/frame-width";
 import { mobileReport } from "@/lib/mobile-report";
 import { strings } from "@/lib/strings";
 import "./report-preview.css";
 
 const BRIDGE = "bb-reply-forms";
 const DEFAULT_HEIGHT = 520;
+/** The frame's own two borders, taken from the page inside. */
+const BORDERS = 2;
 const PAGE_URL = "/api/v1/plugins/reply-forms/http/report";
 
 type Report = PluginRpcResult<(typeof rpcContract)["report_read"]>;
 
+/** A page with this tag fits itself to its window. Its `content` says at which height the page needs no shrinking. */
+const FIT = '<meta name="fit-height"';
+
 // Runs inside the frame: reports the page height and hands web links to the host to open.
-const FRAME_SCRIPT = `(function(){var last;function size(){var r=document.documentElement;var v=Math.ceil(r.scrollHeight>r.clientHeight?r.scrollHeight:r.getBoundingClientRect().height);if(v===last)return;last=v;parent.postMessage({source:"${BRIDGE}",type:"height",height:v},"*");}
+const FRAME_SCRIPT = `(function(){var last,fit=document.querySelector('meta[name="fit-height"]');function size(){var r=document.documentElement;var f=fit?Number(fit.content):0;if(f>0){parent.postMessage({source:"${BRIDGE}",type:"fit",height:f},"*");return;}var v=Math.ceil(r.scrollHeight>r.clientHeight?r.scrollHeight:r.getBoundingClientRect().height);if(v===last)return;last=v;parent.postMessage({source:"${BRIDGE}",type:"height",height:v},"*");}
 document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!e.defaultPrevented&&!document.querySelector("dialog[open]"))parent.postMessage({source:"${BRIDGE}",type:"escape"},"*");});
 if(window.ResizeObserver){new ResizeObserver(size).observe(document.documentElement);}
+if(fit){new MutationObserver(size).observe(fit,{attributes:true});}
 window.addEventListener("resize",function(){last=undefined;size();});
 document.addEventListener("DOMContentLoaded",size);window.addEventListener("load",size);
 document.addEventListener("click",function(e){var a=e.target&&e.target.closest?e.target.closest("a[href]"):null;if(!a)return;var h=a.getAttribute("href")||"";if(h.charAt(0)==="#")return;var u;try{u=new URL(h,document.baseURI);}catch(x){return;}e.preventDefault();if(!/^https?:$/.test(u.protocol))return;parent.postMessage({source:"${BRIDGE}",type:"open",url:u.href},"*");},true);})();`;
@@ -46,9 +54,12 @@ export function ReportDirective({ attributes, source }: PluginMessageDirectivePr
   const [reloads, setReloads] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const [pageHeight, setPageHeight] = useState<number | null>(null);
+  const [fitHeight, setFitHeight] = useState<number | null>(null);
+  const [room, setRoom] = useState(DEFAULT_HEIGHT);
   const frame = useRef<HTMLIFrameElement>(null);
   const frameId = useId();
   const preview = useRef<HTMLDivElement>(null);
+  const loading = useRef<HTMLParagraphElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const toolbar = useRef<HTMLSpanElement>(null);
   const focusView = useRef<FocusView | null>(null);
@@ -97,6 +108,9 @@ export function ReportDirective({ attributes, source }: PluginMessageDirectivePr
       ) {
         setPageHeight(Math.ceil(message.height));
       }
+      if (message.type === "fit" && typeof message.height === "number" && message.height > 0) {
+        setFitHeight(Math.ceil(message.height));
+      }
       // The page is untrusted: a link opens only from the reader's own click inside it.
       if (
         message.type === "open" &&
@@ -116,6 +130,12 @@ export function ReportDirective({ attributes, source }: PluginMessageDirectivePr
   const srcDoc = useMemo(() => (html === null ? null : withFrameScript(mobileReport(html))), [html]);
 
   const shown = html !== null && failure === null;
+  const fits = html !== null && html.includes(FIT);
+  // The room is known before the frame appears, so a deck opens at its final height.
+  useLayoutEffect(() => {
+    const element = preview.current ?? loading.current;
+    if (element !== null && (fits || html === null)) return watchRoom(element, setRoom);
+  }, [html, fits, shown]);
   useLayoutEffect(() => {
     if (!shown) setExpanded(false);
     if (!expanded || !shown || preview.current === null) return;
@@ -162,6 +182,10 @@ export function ReportDirective({ attributes, source }: PluginMessageDirectivePr
     };
   }, [shown, file, t]);
 
+  useLayoutEffect(() => {
+    if (shown && preview.current !== null) return addWidthGrips(preview.current, t.reportWidth);
+  }, [shown, t]);
+
   const note = (text: string, extra?: readonly string[]) => (
     <div className="my-3 [overflow-wrap:anywhere] rounded-lg border border-border bg-card p-3 text-sm text-card-foreground">
       <p className="text-destructive">{text}</p>
@@ -176,16 +200,16 @@ export function ReportDirective({ attributes, source }: PluginMessageDirectivePr
 
   if (file === "") return note(t.reportNoFile);
   if (failure !== null) return note(failure);
-  if (report === null) return <p className="my-3 text-sm text-muted-foreground">{t.reportLoading}</p>;
+  if (report === null) return <p ref={loading} className="my-3 text-sm text-muted-foreground">{t.reportLoading}</p>;
   if (report.kind === "error") {
     return note(t.reportErrors[report.code], report.code === "not-allowed" ? report.roots : undefined);
   }
 
   const collapsed = clampHeight(attributes.height);
-  const height = pageHeight === null ? collapsed : Math.min(pageHeight, collapsed);
+  const height = fits ? Math.min((fitHeight ?? room) + BORDERS, room) : Math.min(pageHeight ?? collapsed, collapsed);
 
   return (
-    <WideBlock fit="fill" className="my-3 bb-report-preview">
+    <WideBlock fit="fill" className="my-3">
       <div ref={preview} data-report-frame="">
         <div className="mb-1.5 flex items-center justify-between gap-3">
           <span className="min-w-0 truncate font-mono text-xs text-muted-foreground" title={report.path}>
@@ -212,6 +236,7 @@ export function ReportDirective({ attributes, source }: PluginMessageDirectivePr
           title={report.name}
           srcDoc={srcDoc ?? ""}
           sandbox="allow-scripts allow-forms"
+          data-report-fits={fits ? "" : undefined}
           className="block w-full rounded-lg border border-border bg-white"
           style={{ height }}
         />
