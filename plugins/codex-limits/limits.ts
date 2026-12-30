@@ -60,36 +60,3 @@ export interface Limit extends Block {
   /** The words of Codex. */
   said: string;
 }
-
-const NAMES: Record<WindowKind, string> = {
-  "five-hour": "5-часовой лимит Codex",
-  weekly: "Недельный лимит Codex",
-  other: "Лимит Codex",
-};
-
-/** «в 15:37», «завтра в 09:10», «6 января в 10:37», in the time zone of the reader. */
-export function when(at: number, now: number): string {
-  const date = new Date(at);
-  const time = `в ${date.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}`;
-  const day = (shift: number) => {
-    const other = new Date(now);
-    other.setDate(other.getDate() + shift);
-    return other.toDateString() === date.toDateString();
-  };
-  if (day(0)) return time;
-  if (day(1)) return `завтра ${time}`;
-  return `${date.toLocaleDateString("ru-RU", { day: "numeric", month: "long" })} ${time}`;
-}
-
-export function textOf({ window, resetsAt, next }: Pick<Limit, "window" | "resetsAt" | "next">, now: number) {
-  if (resetsAt <= now) return { title: `${NAMES[window]} был исчерпан`, body: `Открылся ${when(resetsAt, now)}.` };
-  const then = {
-    waiting: ", тред продолжится сам",
-    manual: ". Потом продолжи тред вручную",
-    none: "",
-  }[next];
-  return {
-    title: `${NAMES[window]} исчерпан`,
-    body: `Откроется ${when(resetsAt, now)}${then}. Это лимит по времени, деньги не списываются.`,
-  };
-}

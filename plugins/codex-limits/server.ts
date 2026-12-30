@@ -2,6 +2,7 @@
 import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { blockOf, blockOfUsage, type Block, type Next } from "./limits";
+import { LANGUAGES } from "./text";
 
 const CODEX = "codex";
 const CODEX_PLUGIN = "provider-codex";
@@ -70,6 +71,9 @@ type Reason = Block & { said: string };
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export default function plugin(bb: BbPluginApi) {
+  bb.settings.define({
+    language: { type: "select", label: "Language", options: [...LANGUAGES], experimental_optionLabels: { en: "English", ru: "Русский" }, default: "en" },
+  });
   /** Settled answers by thread and event: an event never changes. */
   const known = new Map<string, Reason | null>();
   const running = new Map<string, Promise<Reason | null>>();

@@ -19,13 +19,14 @@ afterEach(() => {
   sidebar?.remove();
 });
 
-async function render(options: { notes?: Record<string, string>; failSaves?: number; listGate?: Promise<void> } = {}) {
+async function render(options: { notes?: Record<string, string>; failSaves?: number; listGate?: Promise<void>; language?: string } = {}) {
   sidebar = document.createElement("div");
   sidebar.innerHTML = projectRow("proj_1", "shop") + projectRow("proj_2", "recipes");
   document.body.append(sidebar);
   const server = { notes: { ...options.notes }, saves: [] as string[], failures: options.failSaves ?? 0 };
   const app = await loadPluginApp(() => import("./app"));
   const slot = renderSlot(app.appOverlays[0]!, {}, {
+    settings: { language: options.language ?? "en" },
     sidebarThreads: {
       status: "ready",
       threads: [],
@@ -55,7 +56,7 @@ async function render(options: { notes?: Record<string, string>; failSaves?: num
 }
 
 const button = (slot: { findByLabelText: (text: string) => Promise<HTMLElement> }, name: string) =>
-  slot.findByLabelText(`Заметка: ${name}`);
+  slot.findByLabelText(`Note: ${name}`);
 
 it("puts the button left of bb's New thread button and marks a project that has a note", async () => {
   const { slot } = await render({ notes: { proj_1: "позвонить в доставку" } });
@@ -71,7 +72,7 @@ it("puts the button left of bb's New thread button and marks a project that has 
 it("saves a multiline note after a pause and shows it when opened again", async () => {
   const { slot, server } = await render();
   fireEvent.click(await button(slot, "recipes"));
-  const field = await slot.findByLabelText("Текст заметки: recipes");
+  const field = await slot.findByLabelText("Text of the note: recipes");
   fireEvent.change(field, { target: { value: "раз" } });
   fireEvent.change(field, { target: { value: "раз\nдва" } });
 
@@ -82,21 +83,21 @@ it("saves a multiline note after a pause and shows it when opened again", async 
 it("saves at once when the window is closed", async () => {
   const { slot, server } = await render();
   fireEvent.click(await button(slot, "recipes"));
-  const field = await slot.findByLabelText("Текст заметки: recipes");
+  const field = await slot.findByLabelText("Text of the note: recipes");
   fireEvent.change(field, { target: { value: "быстро" } });
   fireEvent.keyDown(field, { key: "Escape" });
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
   });
 
-  expect(slot.queryByLabelText("Текст заметки: recipes")).toBeNull();
+  expect(slot.queryByLabelText("Text of the note: recipes")).toBeNull();
   expect(server.notes).toEqual({ proj_2: "быстро" });
 });
 
 it("keeps the typed text after a failed save and saves it on the next try", async () => {
   const { slot, server } = await render({ failSaves: 1 });
   fireEvent.click(await button(slot, "recipes"));
-  const field = (await slot.findByLabelText("Текст заметки: recipes")) as HTMLTextAreaElement;
+  const field = (await slot.findByLabelText("Text of the note: recipes")) as HTMLTextAreaElement;
   fireEvent.change(field, { target: { value: "важное" } });
   await waitFor(() => expect(server.failures).toBe(0));
 
@@ -109,7 +110,7 @@ it("offers no button before the notes are read, so an existing note is never ove
   let open = () => {};
   const listGate = new Promise<void>((resolve) => (open = resolve));
   const { slot } = await render({ notes: { proj_2: "старая" }, listGate });
-  expect(slot.queryByLabelText("Заметка: bb")).toBeNull();
+  expect(slot.queryByLabelText("Note: bb")).toBeNull();
 
   open();
 
@@ -119,10 +120,16 @@ it("offers no button before the notes are read, so an existing note is never ove
 it("retries a failed save without closing or clearing the note", async () => {
   const { slot, server } = await render({ failSaves: 1 });
   fireEvent.click(await button(slot, "recipes"));
-  const field = await slot.findByLabelText("Текст заметки: recipes");
+  const field = await slot.findByLabelText("Text of the note: recipes");
   fireEvent.change(field, { target: { value: "купить муку" } });
-  fireEvent.click(await slot.findByRole("button", { name: "Повторить" }));
+  fireEvent.click(await slot.findByRole("button", { name: "Retry" }));
   await waitFor(() => expect(server.notes).toEqual({ proj_2: "купить муку" }));
-  expect(slot.queryByText("Не удалось сохранить")).toBeNull();
+  expect(slot.queryByText("Could not save")).toBeNull();
   expect(field.isConnected).toBe(true);
+});
+
+it("speaks Russian when the setting says so", async () => {
+  const { slot } = await render({ language: "ru" });
+  fireEvent.click(await slot.findByLabelText("Заметка: recipes"));
+  expect(((await slot.findByLabelText("Текст заметки: recipes")) as HTMLTextAreaElement).placeholder).toBe("Короткая заметка по проекту");
 });

@@ -21,7 +21,7 @@ export function addNarrationItem(frame: Element, toolbar: Element, menuLabel: st
       const report = iframe?.srcdoc ? await extractText(iframe.srcdoc, signal) : "";
       if (!report) throw new Error(ru ? "В отчёте пока нет текста для озвучки." : "No report text yet.");
       const firstLine = report.split("\n", 1)[0]?.trim();
-      const fallbackTitle = firstLine && firstLine.length <= 90 ? firstLine : "HTML-отчёт";
+      const fallbackTitle = firstLine && firstLine.length <= 90 ? firstLine : ru ? "HTML-отчёт" : "HTML report";
       const title = iframe?.title.replace(/^inline-vis:?\s*/i, "").trim() || fallbackTitle;
       const request = startInput.parse({ threadId: parent.data, title: title.slice(0, 160), report });
       const thread = startOutput.parse(

@@ -1,10 +1,11 @@
 // Says in bb's error row which Codex limit ran out and what happens next. See README.md.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { definePluginApp, useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
+import { definePluginApp, useRealtime, useRpc, useSettings } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "./server";
-import { textOf, type Limit } from "./limits";
+import type { Limit } from "./limits";
 import { readErrorRows, sameRows, watchErrorRows, type ErrorRow } from "./rows";
+import { languageOf, saidBy, textOf } from "./text";
 import "./app.css";
 
 const MAX_TIMER_MS = 2 ** 31 - 1;
@@ -26,6 +27,7 @@ function useErrorRows(): ErrorRow[] {
 function Note({ element, limit }: { element: HTMLElement; limit: Limit }) {
   const [place, setPlace] = useState<HTMLElement | null>(null);
   const [now, setNow] = useState(Date.now);
+  const language = languageOf(useSettings().values?.language);
   useLayoutEffect(() => {
     const added = document.createElement("div");
     element.append(added);
@@ -43,9 +45,9 @@ function Note({ element, limit }: { element: HTMLElement; limit: Limit }) {
     return () => clearTimeout(timer);
   }, [limit.resetsAt]);
   if (place === null) return null;
-  const { title, body } = textOf(limit, now);
+  const { title, body } = textOf(limit, now, language);
   return createPortal(
-    <div data-codex-limit-note role="status" title={`Ответ Codex: ${limit.said}`}>
+    <div data-codex-limit-note role="status" title={saidBy(limit.said, language)}>
       <svg viewBox="0 0 16 16" aria-hidden>
         <circle cx="8" cy="8" r="6.25" />
         <path d="M8 4.5V8l2.25 1.5" />

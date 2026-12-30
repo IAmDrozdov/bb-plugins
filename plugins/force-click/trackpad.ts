@@ -21,7 +21,7 @@ export async function buildHelper(folder: string, signal: AbortSignal, source = 
   if (await access(program).then(() => true, () => false)) return program;
   // Without the tools /usr/bin/swiftc opens a window that offers to install them: ask first.
   await run("/usr/bin/xcode-select", ["-p"]).catch(() => {
-    throw needsUser("Нужны инструменты командной строки Xcode: выполни `xcode-select --install`, затем `bb plugin reload force-click`.");
+    throw needsUser("The Xcode Command Line Tools are missing: run `xcode-select --install`, then `bb plugin reload force-click`.");
   });
   const draft = `${program}.new`;
   await writeFile(`${draft}.swift`, source);
@@ -31,7 +31,7 @@ export async function buildHelper(folder: string, signal: AbortSignal, source = 
     if (signal.aborted) return null;
     // The next try would fail the same way, and bb would build once a minute for ever.
     const text = String((error as { stderr?: string }).stderr || error);
-    throw needsUser(`Не собрался помощник: ${text.trim().slice(0, 300)}. Проверь инструменты Xcode, затем \`bb plugin reload force-click\`.`);
+    throw needsUser(`The helper did not build: ${text.trim().slice(0, 300)}. Check the Xcode tools, then \`bb plugin reload force-click\`.`);
   }
   await rename(draft, program);
   for (const old of await readdir(folder)) if (old.startsWith(PREFIX) && old !== name) await rm(join(folder, old), { force: true });
@@ -54,7 +54,7 @@ export async function listen(program: string, onForce: () => void, signal: Abort
     if (signal.aborted) return;
     if (denied)
       throw needsUser(
-        "macOS не даёт слышать трекпад: включи bb в «Системные настройки → Конфиденциальность и безопасность → Мониторинг ввода» (нет в списке: добавь через «+»), затем `bb plugin reload force-click`.",
+        "macOS does not let bb hear the trackpad: switch bb on in System Settings → Privacy & Security → Input Monitoring (not in the list: add it with +), then `bb plugin reload force-click`.",
       );
     throw new Error(`The trackpad helper ended with code ${code}`);
   } finally {

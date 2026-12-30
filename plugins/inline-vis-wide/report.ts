@@ -20,7 +20,7 @@ export function reportText(html: string): string {
     ],
   }).trim();
   if (text.length <= REPORT_LIMIT) return text;
-  const notice = "\n\n[Часть длинного отчёта опущена.]\n\n";
+  const notice = "\n\n[A part of this long report is left out.]\n\n";
   const room = REPORT_LIMIT - notice.length;
   const start = Math.floor(room * 0.75);
   return text.slice(0, start) + notice + text.slice(-(room - start));

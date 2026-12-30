@@ -7,10 +7,12 @@ bb's New thread button, and opens a small window with one multiline field.
   there for a project with a note and, without one, only while the project is unfolded. A project with a note has a filled icon, and hovering the icon shows the text.
 - There is no save button. The text is saved 0.4 s after the last keystroke and when the window closes.
   If a save fails, a message says so, the text stays in the window, and the next edit, close or
-  reconnect saves it again. «Повторить» retries from the open note. «Сохраняем…» appears only if
-  the save takes longer than 650 ms. On phones, «Готово» closes the editor and flushes changes.
+  reconnect saves it again. **Retry** retries from the open note. "Saving…" appears only if
+  the save takes longer than 650 ms. On phones, **Done** closes the editor and flushes changes.
 - The same note is shown in every window of this bb. When two windows edit one note, the last save wins.
 - Threads outside projects have no note: bb draws no project row for them.
+
+The window is in English, or in Russian with `bb plugin config project-notes set language ru`.
 
 ## How notes are stored
 

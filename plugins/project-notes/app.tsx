@@ -1,10 +1,11 @@
 // Project Notes frontend: a note button on every project row and the window it opens.
 import { memo, useRef, useState } from "react";
-import { definePluginApp, experimental_useSidebarThreads as useSidebarThreads } from "@get-bb/plugin-sdk/app";
+import { definePluginApp, experimental_useSidebarThreads as useSidebarThreads, useSettings } from "@get-bb/plugin-sdk/app";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { AtStart, useProjectRows } from "./project-rows";
 import { NOTE_MAX_LENGTH } from "./shared";
+import { stringsFor, type Strings } from "./strings";
 import { useNotes, type NotesState } from "./use-notes";
 
 // The button shows with bb's own row buttons: on hover, focus or an open menu; on a touch screen
@@ -40,9 +41,11 @@ const NoteButton = memo(function NoteButton({
   name,
   body,
   status,
+  t,
   onEdit,
   onClose,
 }: {
+  t: Strings;
   name: string;
   body: string;
   status: NotesState["status"][string];
@@ -63,8 +66,8 @@ const NoteButton = memo(function NoteButton({
         <button
           type="button"
           data-project-notes-button={filled ? "filled" : "empty"}
-          aria-label={`Заметка: ${name}`}
-          title={open ? undefined : filled ? body : "Заметка"}
+          aria-label={t.noteOf(name)}
+          title={open ? undefined : filled ? body : t.note}
         >
           <NoteIcon filled={filled} />
         </button>
@@ -75,7 +78,7 @@ const NoteButton = memo(function NoteButton({
         sideOffset={8}
         collisionPadding={12}
         className="w-80 max-h-[85dvh] overflow-y-auto p-3"
-        mobileTitle={`Заметка: ${name}`}
+        mobileTitle={t.noteOf(name)}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           const end = field.current?.value.length ?? 0;
@@ -86,7 +89,7 @@ const NoteButton = memo(function NoteButton({
         <div className="mb-2 flex items-center justify-between gap-2">
           <p className="min-w-0 truncate text-sm font-medium" title={name}>{name}</p>
           <button type="button" className="min-h-11 px-2 text-sm font-medium text-file-accent md:hidden pointer-coarse:md:block" onClick={() => change(false)}>
-            Готово
+            {t.done}
           </button>
         </div>
         <Textarea
@@ -94,15 +97,15 @@ const NoteButton = memo(function NoteButton({
           className="field-sizing-content max-h-[60dvh] pointer-coarse:text-[16px] min-h-28 resize-none rounded-none border-0 p-0 text-sm leading-5 focus-visible:ring-0"
           value={body}
           onChange={(event) => onEdit(projectId, event.target.value)}
-          placeholder="Короткая заметка по проекту"
-          aria-label={`Текст заметки: ${name}`}
+          placeholder={t.placeholder}
+          aria-label={t.textOf(name)}
           maxLength={NOTE_MAX_LENGTH}
         />
         <div role="status" className="flex items-center justify-between gap-2 text-xs text-muted-foreground empty:hidden">
-          {status === "saving" && "Сохраняем…"}
+          {status === "saving" && t.saving}
           {status === "failed" && <>
-            <span className="text-destructive">Не удалось сохранить</span>
-            <button type="button" className="min-h-8 px-1 text-file-accent pointer-coarse:min-h-11" onClick={onClose}>Повторить</button>
+            <span className="text-destructive">{t.failed}</span>
+            <button type="button" className="min-h-8 px-1 text-file-accent pointer-coarse:min-h-11" onClick={onClose}>{t.retry}</button>
           </>}
         </div>
       </PopoverContent>
@@ -112,8 +115,9 @@ const NoteButton = memo(function NoteButton({
 
 function ProjectNotes() {
   const { projects } = useSidebarThreads();
+  const t = stringsFor(useSettings().values?.language);
   const rows = useProjectRows();
-  const { notes, edit, flush, status } = useNotes();
+  const { notes, edit, flush, status } = useNotes(t);
   if (notes === null) return null;
   return (
     <>
@@ -127,6 +131,7 @@ function ProjectNotes() {
               body={notes[project.id] ?? ""}
               projectId={project.id}
               status={status[project.id]}
+              t={t}
               onEdit={edit}
               onClose={flush}
             />

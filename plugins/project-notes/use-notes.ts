@@ -4,6 +4,7 @@ import { useRealtime, useRealtimeConnectionState, useRpc } from "@get-bb/plugin-
 import { toast } from "sonner";
 import type { rpcContract } from "./server";
 import { NOTES_CHANGED } from "./shared";
+import type { Strings } from "./strings";
 
 export const SAVE_DELAY_MS = 400;
 
@@ -19,7 +20,10 @@ export interface NotesState {
 
 const reason = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
-export function useNotes(): NotesState {
+export function useNotes(t: Strings): NotesState {
+  // In a ref: a change of language must not read or save the notes again.
+  const words = useRef(t);
+  words.current = t;
   const [status, setStatus] = useState<NotesState["status"]>({});
   const rpc = useRpc<typeof rpcContract>();
   const [notes, setNotes] = useState<Readonly<Record<string, string>> | null>(null);
@@ -37,7 +41,7 @@ export function useNotes(): NotesState {
         if (mine === newest.current) setNotes({ ...saved, ...Object.fromEntries(unsaved.current) });
       },
       (cause: unknown) => {
-        if (mine === newest.current) toast.error(`Заметки проектов не загрузились: ${reason(cause)}`, { id: "project-notes-load" });
+        if (mine === newest.current) toast.error(words.current.notLoaded(reason(cause)), { id: "project-notes-load" });
       },
     );
   }, [rpc]);
@@ -56,7 +60,7 @@ export function useNotes(): NotesState {
           mark();
         } catch (cause) {
           mark("failed");
-          toast.error(`Заметка не сохранена: ${reason(cause)}. Текст остался в окне заметки.`, { id: "project-notes-save" });
+          toast.error(words.current.notSaved(reason(cause)), { id: "project-notes-save" });
         } finally {
           clearTimeout(slow);
         }

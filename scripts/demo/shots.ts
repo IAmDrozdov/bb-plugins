@@ -79,7 +79,7 @@ const shots: Record<string, () => Promise<void>> = {
   "project-notes": async () => {
     await home();
     await page.getByText("acme-web", { exact: true }).first().hover();
-    await page.getByRole("button", { name: "Заметка: acme-web", exact: true }).click();
+    await page.getByRole("button", { name: "Note: acme-web", exact: true }).click();
     await settle(800);
     await page.keyboard.press("ControlOrMeta+A");
     await page.keyboard.type("Релиз в четверг, до 12:00.\nПеред выкладкой проверить оплату на тестовой карте.\nМакеты: папка «Корзина».");

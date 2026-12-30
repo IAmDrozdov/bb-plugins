@@ -3,6 +3,7 @@ import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { NOTE_MAX_LENGTH, NOTES_CHANGED } from "./shared";
 import { createNotes } from "./notes";
+import { LANGUAGES } from "./strings";
 
 export const rpcContract = defineRpcContract({
   list: { input: z.null(), output: z.record(z.string(), z.string()) },
@@ -19,6 +20,9 @@ function localDay(date: Date): string {
 }
 
 export default async function plugin(bb: BbPluginApi) {
+  bb.settings.define({
+    language: { type: "select", label: "Language", options: [...LANGUAGES], experimental_optionLabels: { en: "English", ru: "Русский" }, default: "en" },
+  });
   const notes = await createNotes(bb.storage, {
     today: () => localDay(new Date()),
     warn: (message) => bb.log.warn(message),

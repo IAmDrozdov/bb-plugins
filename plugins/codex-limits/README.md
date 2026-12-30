@@ -6,7 +6,7 @@ stays failed. In fact the window opens again by itself.
 
 With this plugin the chat says which limit ran out and when it opens, and the thread goes on by itself after that.
 
-No settings. It buys nothing and switches nothing on: while the window is closed, the thread waits.
+One setting: the note is in English, or in Russian with `bb plugin config codex-limits set language ru`. The plugin buys nothing and switches nothing on: while the window is closed, the thread waits.
 
 ## How it works
 
@@ -20,7 +20,7 @@ free (`provider-retry.v1.availability`). This plugin answers for Codex threads:
 3. No used-up window: the plan has room, so Codex really asks for money. The plugin says nothing, bb's text stays and
    nothing is retried. A used-up cap on spending counts as this case, not as a window.
 
-Provider retry waits up to 6 hours, so a weekly limit further away is not retried and the note says to go on by hand.
+Provider retry waits up to 6 hours, so a weekly limit further away is not retried and the note says to continue the thread yourself.
 To change it: `bb plugin config provider-retry set maximumWait "No limit"`.
 
 **The note** stands in bb's error row. bb has no slot for its own rows, so an app overlay finds them by

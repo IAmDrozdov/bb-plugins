@@ -33,9 +33,9 @@ it("puts the note into the row of the limit and keeps the answer of Codex at han
   const row = addRow(12);
   const other = addRow(20);
   const { asked } = await render([limit]);
-  await waitFor(() => expect(note(row)?.textContent).toContain("5-часовой лимит Codex исчерпан"));
-  expect(note(row)!.textContent).toContain("тред продолжится сам");
-  expect(note(row)!.title).toBe("Ответ Codex: Out of credits.");
+  await waitFor(() => expect(note(row)?.textContent).toContain("The 5-hour Codex limit is used up"));
+  expect(note(row)!.textContent).toContain("the thread goes on by itself");
+  expect(note(row)!.title).toBe("Codex said: Out of credits.");
   expect(row.hasAttribute("data-codex-limit")).toBe(true);
   expect(note(other)).toBeNull();
   expect(other.hasAttribute("data-codex-limit")).toBe(false);
