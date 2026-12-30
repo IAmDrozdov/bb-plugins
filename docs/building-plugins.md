@@ -10,7 +10,7 @@ A new lesson goes in as one line under its section, with the file that shows it.
   in `background-tasks`, a day figure in `today`. A new plugin only for a job none of them has.
 - Use a public slot of the SDK when there is one. Change bb's own markup only when there is none.
 - Plugins install one by one, so none imports from another. A file two plugins need is copied byte for byte
-  (`focus-view.ts`, `frame-menu.ts`, `frame-width.ts`); change both copies together.
+  (`focus-view.ts`, `frame-menu.ts`, `frame-width.ts`, `asking.ts`, `questions.ts` of `start-presets`); change both copies together.
 
 | Need | Copy from |
 |---|---|

@@ -1,6 +1,7 @@
 // Running Now backend: what works now, holding messages of paused threads, stopping threads and ending their processes.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
+import { findForms } from "./forms";
 import { author } from "./hold";
 import { hostContract, type Game } from "./host-contract";
 import { buildOverview, type ThreadNow } from "./overview";
@@ -19,6 +20,7 @@ const SWEEP_MS = 15_000;
 const GAME_FRESH_MS = 8_000;
 const THREADS_PAGE = 200;
 const UNLOAD_WAIT_MS = 15_000;
+const sleep = (ms: number) => new Promise<void>((resolve) => void setTimeout(resolve, ms).unref());
 const WAIT_REASON = "На паузе: уйдёт, когда нажмёте «Продолжить»";
 
 export default function plugin(bb: BbPluginApi) {
@@ -84,6 +86,16 @@ export default function plugin(bb: BbPluginApi) {
     }));
   }
 
+  /** When the oldest open question of a thread was asked. */
+  async function askedAt(threadId: string): Promise<number | null> {
+    const open = (await bb.sdk.threads.interactions.list({ threadId }).catch(() => [])).filter((each) => each.status === "pending");
+    return open.length === 0 ? null : Math.min(...open.map((each) => each.createdAt));
+  }
+
+  /** The threads among these whose last reply holds a form. */
+  const asking = (threadIds: string[]) =>
+    findForms(threadIds, { read: async (threadId) => (await bb.sdk.threads.output({ threadId })).output ?? "", sleep, warn: (text) => bb.log.warn(text) });
+
   const running = async () => (await bb.sdk.threads.listRunning()).map((each) => each.id);
   const scan = async () => machine.call("scan", {}, { hostId: await hostId() });
   const end = async (jobs: { threadId: string; pid: number; startedAt: string }[]) =>
@@ -93,6 +105,7 @@ export default function plugin(bb: BbPluginApi) {
     store,
     running,
     background: async (ids) => (await threadsNow(ids)).filter((each) => each.background).map((each) => each.id),
+    asking,
     thread,
     scan,
     end,
@@ -114,7 +127,7 @@ export default function plugin(bb: BbPluginApi) {
     resumeGapMs: async () => (await settings.get()).resumeGap * 1000,
     changed: () => bb.realtime.publish(CHANGED, null),
     warn: (text) => bb.log.warn(text),
-    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref()),
+    sleep,
     now: Date.now,
   });
 
@@ -250,7 +263,7 @@ export default function plugin(bb: BbPluginApi) {
   });
 
   bb.rpc.register(rpcContract, {
-    async overview({ working }) {
+    async overview({ working, waiting }) {
       let problem: string | null = null;
       const [ids, found, { busyCpu }, timed] = await Promise.all([
         running(),
@@ -262,8 +275,9 @@ export default function plugin(bb: BbPluginApi) {
         schedules.read(),
       ]);
       const paused = store.rows();
-      const wanted = [...new Set([...ids, ...working, ...(found?.jobs ?? []).map((job) => job.threadId), ...paused.map((row) => row.threadId)])];
+      const wanted = [...new Set([...ids, ...working, ...waiting, ...(found?.jobs ?? []).map((job) => job.threadId), ...paused.map((row) => row.threadId)])];
       const known = new Map((await threadsNow(wanted)).map((each) => [each.id, each]));
+      await Promise.all([...known.values()].filter((each) => each.waits).map(async (each) => known.set(each.id, { ...each, since: await askedAt(each.id) })));
       let missing = [...new Set([...wanted, ...[...known.values()].map((each) => each.parentId).filter((id) => id !== null)])].filter((id) => !known.has(id));
       // Parents too: a child is listed under the nearest one that is listed.
       for (let level = 0; missing.length > 0 && level < 20; level++) {
@@ -271,8 +285,9 @@ export default function plugin(bb: BbPluginApi) {
         for (const each of read) known.set(each.id, each);
         missing = [...new Set(read.map((each) => each.parentId).filter((id) => id !== null))].filter((id) => !known.has(id));
       }
-      return buildOverview({ running: ids, scan: found, facts: known, paused, schedules: timed.on, pausedSchedules: timed.paused, schedulesProblem: timed.problem, quietSince: store.hold().quiet?.since ?? null, busyCpu, problem, now: Date.now() });
+      return buildOverview({ running: ids, waiting, scan: found, facts: known, paused, schedules: timed.on, pausedSchedules: timed.paused, schedulesProblem: timed.problem, quietSince: store.hold().quiet?.since ?? null, busyCpu, problem, now: Date.now() });
     },
+    asking: ({ threadIds }) => asking(threadIds),
     state: () => ({ on: store.hold().quiet !== null || store.rows().length > 0 || store.schedules().length > 0 || store.reliefState() !== null, still: relief.isStill() }),
     async pause({ threadIds, scheduleIds, everything }) {
       const [threads, timed] = await Promise.all([pauser.pause(threadIds, { everything, endBusy: everything }), schedules.pause(scheduleIds)]);

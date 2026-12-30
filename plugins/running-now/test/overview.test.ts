@@ -9,7 +9,7 @@ const facts = (over: Record<string, Partial<ThreadNow>> = {}) =>
   new Map(TREE.map(([id, parentId], index): [string, ThreadNow] => [id, { id, title: `T ${id}`, parentId, createdAt: index, since: 50, waits: false, background: false, ...over[id] }]));
 const build = (over: Partial<OverviewInput>) =>
   buildOverview({
-    running: ["thr_kid1"], scan: { supported: true, cores: 8, jobs: [] }, facts: facts(),
+    running: ["thr_kid1"], waiting: [], scan: { supported: true, cores: 8, jobs: [] }, facts: facts(),
     paused: [], schedules: [], pausedSchedules: [], schedulesProblem: null, quietSince: null, busyCpu: 10, problem: null, now: 100_000, ...over,
   });
 const held = (threadId: string, state: "paused" | "resuming" = "paused") => ({ threadId, title: `Kept ${threadId}`, parentId: null, wasRunning: true, pausedAt: 90_000, ended: [], state, error: null });
@@ -27,8 +27,29 @@ test("lists threads that work or keep the CPU busy, a child under its nearest li
 
 test("a thread with a question waits, and one with a background command works even when the command is quiet", () => {
   const view = build({ facts: facts({ thr_kid1: { waits: true }, thr_done: { background: true } }), scan: { supported: true, cores: 8, jobs: [job("thr_done", 3, 0)] } });
-  expect(view.threads.map((each) => [each.id, each.state])).toEqual([["thr_done", "background"], ["thr_kid1", "waiting"]]);
+  expect(view.threads.map((each) => [each.id, each.state])).toEqual([["thr_done", "background"]]);
+  expect(view.waiting.map((each) => [each.id, each.state, each.since, each.stoppable])).toEqual([["thr_kid1", "waiting", 50, true]]);
   expect(view.idle).toEqual([]);
+});
+
+test("a finished thread that ended on a form waits, the latest one first, and has something to stop only while its agent or background work runs", () => {
+  const jobs = [job("thr_done", 3, 90), job("thr_root", 4, 0)];
+  const view = build({ running: [], waiting: ["thr_done", "thr_root", "thr_midd", "thr_else"], facts: facts({ thr_midd: { since: 70 }, thr_root: { since: 60, background: true } }), scan: { supported: true, cores: 8, jobs } });
+  expect(view.waiting.map((each) => [each.id, each.since, each.stoppable, each.jobs.length])).toEqual([["thr_midd", 70, false, 0], ["thr_root", 60, true, 1], ["thr_done", 50, false, 1]]);
+  expect([view.threads, view.idle]).toEqual([[], []]);
+  expect(view.cpu).toBe(90);
+});
+
+test("a form is answered once the next turn runs, and a thread on pause is not listed twice", () => {
+  const view = build({ running: ["thr_kid1"], waiting: ["thr_kid1", "thr_done"], facts: facts({ thr_done: { waits: true } }), paused: [held("thr_done")] });
+  expect(view.waiting).toEqual([]);
+  expect(view.threads.map((each) => [each.id, each.state])).toEqual([["thr_done", "paused"], ["thr_kid1", "running"]]);
+});
+
+test("a child that works under a parent that waits is listed under the next one up", () => {
+  const depths = (waiting: string[]) => build({ running: ["thr_root", "thr_kid1"], waiting }).threads.map((each) => [each.id, each.depth]);
+  expect(depths(["thr_midd"])).toEqual([["thr_root", 0], ["thr_kid1", 1]]);
+  expect(build({ running: ["thr_kid1"], waiting: ["thr_root"] }).threads.map((each) => [each.id, each.depth])).toEqual([["thr_kid1", 0]]);
 });
 
 test("a row keeps its place when its load changes or it is paused", () => {

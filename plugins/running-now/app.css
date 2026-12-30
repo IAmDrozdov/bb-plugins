@@ -30,19 +30,20 @@ section:has(> div [data-running-now]) > div { flex: none; }
 [data-running-now] [data-row] { display: flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 6px 0 2px; border-radius: 7px; }
 @media (hover: hover) { [data-running-now] [data-row]:hover { background: color-mix(in oklab, var(--foreground) 5%, transparent); } }
 [data-running-now] [data-row] > output { margin-left: auto; padding-left: 4px; color: var(--foreground); }
-[data-running-now] [data-row] > i { flex: none; width: 22px; }
+[data-running-now] [data-row] > i { display: grid; place-items: center; flex: none; width: 22px; }
 [data-running-now] time { flex: none; font-variant-numeric: tabular-nums; }
 [data-running-now] [data-title] + time { margin-left: auto; }
 [data-running-now] [data-title] { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; color: var(--foreground); transition: color 200ms; }
 [data-running-now] button[data-title] { align-self: stretch; }
 @media (hover: hover) { [data-running-now] button[data-title]:hover { text-decoration: underline; text-decoration-color: color-mix(in oklab, currentColor 40%, transparent); text-underline-offset: 2px; } }
 [data-running-now] :is([data-state=paused], [data-state=resuming]) [data-title] { color: var(--muted-foreground); }
-[data-running-now] [data-state=waiting] time { color: var(--warning-text, #c2410c); }
 [data-running-now] [data-toggle] { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 6px; color: var(--muted-foreground); }
 [data-running-now] [data-toggle] > span { grid-area: 1 / 1; transition: opacity 150ms, transform 200ms cubic-bezier(0.32, 0.72, 0, 1); }
 [data-running-now] [data-toggle] > span + span { opacity: 0; transform: scale(0.7); color: var(--foreground); }
 [data-running-now] :is([data-state=running], [data-state=background]) [data-toggle] { color: #3b82f6; }
 [data-running-now] :is([data-state=paused], [data-state=resuming]) [data-toggle] { color: #ff9f0a; }
+/* The orange of the sidebar's dot (`start-presets/dots.tsx`). */
+[data-running-now] [data-state=waiting] :is([data-toggle], i) { color: #f97316; }
 [data-running-now] [data-toggle]:hover:enabled { background: color-mix(in oklab, var(--foreground) 9%, transparent); }
 @media (hover: hover) {
   [data-running-now] [data-toggle]:is(:hover, :focus-visible):enabled > span { opacity: 0; transform: scale(0.7); }

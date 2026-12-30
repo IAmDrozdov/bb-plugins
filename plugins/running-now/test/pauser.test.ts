@@ -15,7 +15,7 @@ const flush = async () => {
 };
 const job = (threadId: string, name: string, cpu: number, kind: Job["kind"] = "job"): Job => ({ threadId, pid: 10, startedAt: "x", name, count: 1, pids: [10], cpu, kind });
 
-function setup(over: { running?: string[]; background?: string[]; jobs?: Job[]; goOn?: (id: string) => Promise<void>; stop?: () => Promise<void>; scan?: () => Promise<void> } = {}) {
+function setup(over: { running?: string[]; background?: string[]; forms?: string[]; jobs?: Job[]; goOn?: (id: string) => Promise<void>; stop?: () => Promise<void>; scan?: () => Promise<void> } = {}) {
   const { bb, harness } = createFakePluginHost({ pluginId: "running-now" });
   disposals.push(() => harness.lifecycle.dispose());
   const log: string[] = [];
@@ -28,6 +28,7 @@ function setup(over: { running?: string[]; background?: string[]; jobs?: Job[]; 
     store,
     running: async () => over.running ?? ["root", "kid", "leaf"],
     background: async (ids) => ids.filter((id) => over.background?.includes(id)),
+    asking: async (ids) => ids.filter((id) => over.forms?.includes(id)),
     thread: async (id) => (id in parents ? { id, title: `T ${id}`, parentId: parents[id]! } : null),
     stop: async (id) => {
       log.push(`stop ${id}, held ${store.hold().paused.size}`);
@@ -76,6 +77,28 @@ test("a pause of one thread stops it and leaves its processes alone", async () =
   expect(log).toEqual(["stop root, held 1"]);
   expect(store.get("root")!.ended).toEqual([]);
   expect(store.hold().quiet).toBeNull();
+});
+
+test("a thread that ended on a form is stopped with its background work, and no message takes the form away later", async () => {
+  const { pauser, log, store } = setup({ running: [], background: ["other"], forms: ["other"] });
+  await pauser.pause(["other"], ONE);
+  expect(log).toEqual(["stop other, held 1"]);
+  await pauser.resume(["other"]);
+  await flush();
+  expect(log.slice(1)).toEqual(["recheck"]);
+  expect(store.rows()).toEqual([]);
+});
+
+test("a thread with a form that starts a turn as the pause lands is stopped again and sent on later", async () => {
+  const { pauser, log, store, wake } = setup({ running: [], background: ["other"], forms: ["other"] });
+  await pauser.pause(["other"], ONE);
+  const active = pauser.onActive("other");
+  await wake();
+  await active;
+  expect(store.get("other")!.wasRunning).toBe(true);
+  await pauser.resume(["other"]);
+  await flush();
+  expect(log).toEqual(["stop other, held 1", "stop other, held 1", "go other, own hold false", "recheck"]);
 });
 
 test("a thread whose background work goes on is stopped, or it would wake itself up, and is sent on later", async () => {

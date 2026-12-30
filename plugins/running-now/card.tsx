@@ -1,10 +1,11 @@
-// The card over the footer button: what works now, with a pause on every row and one for everything.
+// The card over the footer button: what waits for the user and what works now, with a pause on every row and one for everything.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { experimental_useSidebarThreads, useBbNavigate, useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
 import { AnimatedHeight } from "./motion";
 import { CHANGED, type Overview, type rpcContract } from "./schema";
-import { isAtWork } from "./at-work";
+import { useAsking } from "./asking";
+import { isAtWork, isWaiting } from "./at-work";
 
 type GameMode = { since: number; changes: number; busy: boolean };
 
@@ -21,13 +22,14 @@ export function when(at: number, now = Date.now()): string {
   const day = (time: number) => new Date(time).toDateString();
   return day(at) === day(now) ? `в ${clock(at)}` : `${new Date(at).toLocaleDateString("ru-RU", { day: "numeric", month: "short" })}, ${clock(at)}`;
 }
-/** How long since: whole minutes, then whole hours. */
+/** How long since: whole minutes, then hours, then days. */
 export function lasted(since: number, now = Date.now()): string {
   const minutes = Math.floor((now - since) / 60_000);
-  return minutes < 1 ? "сейчас" : minutes < 60 ? `${minutes} мин` : `${Math.floor(minutes / 60)} ч`;
+  return minutes < 1 ? "сейчас" : minutes < 60 ? `${minutes} мин` : minutes < 24 * 60 ? `${Math.floor(minutes / 60)} ч` : `${Math.floor(minutes / 60 / 24)} д`;
 }
 const load = (cpu: number) => (cpu < 1 ? "" : `${Math.round(cpu)}%`);
 const cores = (cpu: number) => (cpu / 100).toLocaleString("ru-RU", { maximumFractionDigits: 1 });
+const ids = (threads: { id: string }[]) => threads.map((thread) => thread.id).sort().join();
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function plural(count: number, one: string, few: string, many: string): string {
@@ -74,6 +76,12 @@ function JobLine({ job, title, onEnd }: { job: RowJob; title?: string; onEnd: ()
   );
 }
 
+/** The dot the sidebar shows on a thread that waits. */
+const Dot = () => (
+  <svg viewBox="0 0 12 12" data-solid="" aria-hidden>
+    <circle cx="6" cy="6" r="3.5" />
+  </svg>
+);
 const Play = ({ hollow = false }: { hollow?: boolean }) => (
   <svg viewBox="0 0 12 12" data-solid={hollow ? undefined : ""} aria-hidden>
     <path d="M3.5 2.4v7.2a.6.6 0 0 0 .9.5l5.6-3.6a.6.6 0 0 0 0-1L4.4 1.9a.6.6 0 0 0-.9.5Z" />
@@ -86,13 +94,13 @@ const Bars = () => (
   </svg>
 );
 
-/** Shows whether it plays, is ready to (hollow) or is on pause; under the mouse, what a click does. */
-function Toggle({ look, name, disabled, onToggle }: { look: "plays" | "ready" | "paused"; name: string; disabled: boolean; onToggle: () => void }) {
+/** Shows whether it plays, is ready to (hollow), waits for the user or is on pause; under the mouse, what a click does. */
+function Toggle({ look, name, disabled, onToggle }: { look: "plays" | "ready" | "asks" | "paused"; name: string; disabled: boolean; onToggle: () => void }) {
   const held = look === "paused";
   const action = held ? "Продолжить" : "Поставить на паузу";
   return (
     <button type="button" data-toggle="" aria-label={`${action}: ${name}`} title={action} disabled={disabled} onClick={onToggle}>
-      <span>{held ? <Bars /> : <Play hollow={look === "ready"} />}</span>
+      <span>{held ? <Bars /> : look === "asks" ? <Dot /> : <Play hollow={look === "ready"} />}</span>
       <span>{held ? <Play /> : <Bars />}</span>
     </button>
   );
@@ -124,9 +132,12 @@ export function RunningCard() {
   const [stopping, setStopping] = useState(false);
   const reading = useRef<{ again: boolean; done: Promise<void> } | null>(null);
   // What the sidebar already knows, joined to compare it: a thread that starts or ends shows at once.
-  const atWork = experimental_useSidebarThreads().threads.filter(isAtWork).map((thread) => thread.id).sort().join();
-  const sidebar = useRef(atWork);
-  sidebar.current = atWork;
+  const { threads: listed } = experimental_useSidebarThreads();
+  const asking = useAsking(listed);
+  const atWork = ids(listed.filter(isAtWork));
+  const waits = ids(listed.filter((thread) => isWaiting(thread, asking)));
+  const sidebar = useRef({ atWork, waits });
+  sidebar.current = { atWork, waits };
 
   /** Ends when the card shows what is so after this call, also when a look was already under way. */
   const read = useCallback((): Promise<void> => {
@@ -140,9 +151,9 @@ export function RunningCard() {
       while (mine.again) {
         mine.again = false;
         try {
-          const working = sidebar.current === "" ? [] : sidebar.current.split(",").slice(0, 500);
+          const [working, waiting] = [sidebar.current.atWork, sidebar.current.waits].map((each) => (each === "" ? [] : each.split(",").slice(0, 500)));
           // The list works without the game mode: a failed look at it keeps what was known.
-          const [overview, relief] = await Promise.all([rpc.call("overview", { working }), rpc.call("relief_state").catch(() => null)]);
+          const [overview, relief] = await Promise.all([rpc.call("overview", { working, waiting }), rpc.call("relief_state").catch(() => null)]);
           setView(overview);
           if (relief !== null) setMode(relief.on === null ? null : { since: relief.on.since, changes: relief.on.changes, busy: relief.busy });
           setFailed(null);
@@ -156,7 +167,7 @@ export function RunningCard() {
     return mine.done;
   }, [rpc]);
 
-  useEffect(() => void read(), [read, atWork]);
+  useEffect(() => void read(), [read, atWork, waits]);
   useEffect(() => {
     const timer = setInterval(() => {
       if (document.visibilityState === "visible") void read();
@@ -206,14 +217,18 @@ export function RunningCard() {
 
   function content(view: Overview) {
     // A stop can take seconds; once the server holds the thread, the row is free again.
-    const threads = view.threads.map((thread) => {
+    const shown = <T extends Thread>(thread: T) => {
       const wanted = asked.get(thread.id)?.wanted;
-      const waits = wanted !== undefined && wanted !== thread.state;
-      return { ...thread, asked: waits, state: waits ? wanted : thread.state };
-    });
+      const pending = wanted !== undefined && wanted !== thread.state;
+      return { ...thread, asked: pending, state: pending ? wanted : thread.state };
+    };
+    const waiting = view.waiting.map(shown);
+    const threads = view.threads.map(shown);
     const working = threads.filter((thread) => thread.state === "running" || thread.state === "background").length;
-    const active = threads.filter((thread) => thread.state !== "paused" && thread.state !== "resuming");
-    const paused = threads.length - active.length;
+    const isHeld = (thread: Pick<Thread, "state">) => thread.state === "paused" || thread.state === "resuming";
+    const paused = threads.filter(isHeld).length;
+    // One that ended on a form has nothing to stop; the server finds the busy processes by itself.
+    const active = [...waiting.filter((thread) => thread.stoppable), ...threads].filter((thread) => !isHeld(thread));
     const needsUser = view.pausedSchedules.some((row) => row.missed || row.error !== null);
     const timed = view.schedules.length + view.pausedSchedules.length;
 
@@ -228,6 +243,50 @@ export function RunningCard() {
       setStopping(false);
     };
     const schedule = (id: string, action: "resume" | "run" | "forget") => rpc.call("schedule", { id, action });
+    const line = (thread: Thread & { asked: boolean }, stoppable = true) => {
+      const unfolded = open.has(thread.id);
+      const paused = isHeld(thread);
+      return (
+        <li key={thread.id} style={{ paddingLeft: Math.min(thread.depth, 3) * 14 }}>
+          <div data-row="" data-state={thread.state}>
+            {stoppable ? (
+              <Toggle
+                look={paused ? "paused" : thread.state === "waiting" ? "asks" : "plays"}
+                name={thread.title}
+                disabled={thread.asked || thread.state === "resuming"}
+                onToggle={() =>
+                  paused
+                    ? toggle(thread.id, "Продолжить", "resuming", () => rpc.call("resume", { threadIds: [thread.id] }))
+                    : toggle(thread.id, "Пауза", "paused", () => pause([thread.id], [], false))
+                }
+              />
+            ) : (
+              <i>
+                <Dot />
+              </i>
+            )}
+            <button type="button" data-title="" title={thread.title} onClick={() => navigate.toThread(thread.id)}>
+              {thread.title}
+            </button>
+            {thread.jobs.length === 0 ? null : (
+              <button type="button" data-unfold="" aria-expanded={unfolded} aria-label={`Процессы: ${thread.title}`} title="Процессы треда" onClick={() => flip(thread.id)}>
+                <Chevron />
+              </button>
+            )}
+            <output title="Сколько ядра занимают тред и его процессы">{load(thread.cpu)}</output>
+            <time title={hint(thread)}>{told(thread)}</time>
+          </div>
+          {thread.error === null ? null : <small role="alert">{thread.error}</small>}
+          <AnimatedHeight collapsed={!unfolded}>
+            <ul data-jobs="">
+              {thread.jobs.map((job) => (
+                <JobLine key={`${job.pid}@${job.startedAt}`} job={job} onEnd={() => end(thread.id, job)} />
+              ))}
+            </ul>
+          </AnimatedHeight>
+        </li>
+      );
+    };
 
     return (
       <>
@@ -240,6 +299,14 @@ export function RunningCard() {
               </button>
             </header>
             <p>Изменено: {mode.changes}. Подробности в «Системе» на дашборде.</p>
+          </section>
+        )}
+        {waiting.length === 0 ? null : (
+          <section data-waiting="">
+            <header>
+              <h3 title="Чаты, которые задали вопрос, просят разрешения или закончили формой">Ждут вас: {waiting.length}</h3>
+            </header>
+            <ul data-list="">{waiting.map((thread) => line(thread, thread.stoppable))}</ul>
           </section>
         )}
         <section>
@@ -260,44 +327,7 @@ export function RunningCard() {
           </header>
           {view.quietSince === null ? null : <p title="Тред, которому вы напишете сами, работает">Автозапуски и сообщения агентов ждут.</p>}
           <ul data-list="">
-            {threads.map((thread) => {
-              const unfolded = open.has(thread.id);
-              const paused = thread.state === "paused" || thread.state === "resuming";
-              return (
-                <li key={thread.id} style={{ paddingLeft: Math.min(thread.depth, 3) * 14 }}>
-                  <div data-row="" data-state={thread.state}>
-                    <Toggle
-                      look={paused ? "paused" : thread.state === "waiting" ? "ready" : "plays"}
-                      name={thread.title}
-                      disabled={thread.asked || thread.state === "resuming"}
-                      onToggle={() =>
-                        paused
-                          ? toggle(thread.id, "Продолжить", "resuming", () => rpc.call("resume", { threadIds: [thread.id] }))
-                          : toggle(thread.id, "Пауза", "paused", () => pause([thread.id], [], false))
-                      }
-                    />
-                    <button type="button" data-title="" title={thread.title} onClick={() => navigate.toThread(thread.id)}>
-                      {thread.title}
-                    </button>
-                    {thread.jobs.length === 0 ? null : (
-                      <button type="button" data-unfold="" aria-expanded={unfolded} aria-label={`Процессы: ${thread.title}`} title="Процессы треда" onClick={() => flip(thread.id)}>
-                        <Chevron />
-                      </button>
-                    )}
-                    <output title="Сколько ядра занимают тред и его процессы">{load(thread.cpu)}</output>
-                    <time title={hint(thread)}>{told(thread)}</time>
-                  </div>
-                  {thread.error === null ? null : <small role="alert">{thread.error}</small>}
-                  <AnimatedHeight collapsed={!unfolded}>
-                    <ul data-jobs="">
-                      {thread.jobs.map((job) => (
-                        <JobLine key={`${job.pid}@${job.startedAt}`} job={job} onEnd={() => end(thread.id, job)} />
-                      ))}
-                    </ul>
-                  </AnimatedHeight>
-                </li>
-              );
-            })}
+            {threads.map((thread) => line(thread))}
           </ul>
         </section>
 
@@ -366,14 +396,15 @@ export function RunningCard() {
   }
 }
 
-/** The last column: how long it works, or why it does not. */
+/** The last column: how long it works or waits, or why it does neither. */
 function told({ state, since }: Pick<Thread, "state" | "since">): string {
   if (state === "running") return since === null ? "" : lasted(since);
-  return { background: "фон", waiting: "ждёт вас", paused: "на паузе", resuming: "в очереди" }[state];
+  if (state === "waiting") return since === null ? "ждёт вас" : lasted(since);
+  return { background: "фон", paused: "на паузе", resuming: "в очереди" }[state];
 }
 function hint({ state, since }: Pick<Thread, "state" | "since">): string | undefined {
   if (state === "background") return "Ход закончен, фоновая работа треда ещё идёт";
-  if (state === "waiting") return "Тред задал вопрос или просит разрешения";
+  if (state === "waiting") return since === null ? "Тред задал вопрос или просит разрешения" : `Ждёт ответа: спросил ${when(since)}`;
   if (state === "resuming") return "Треды продолжают по одному";
   return since === null ? undefined : `${state === "running" ? "Работает" : "На паузе"} с ${clock(since)}`;
 }

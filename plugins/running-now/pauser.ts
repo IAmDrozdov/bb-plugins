@@ -15,6 +15,8 @@ export interface PauserDeps {
   running: () => Promise<string[]>;
   /** Which of these have background agents or commands at work after their turn. */
   background: (threadIds: string[]) => Promise<string[]>;
+  /** Which of these ended their turn on a form for the user. */
+  asking: (threadIds: string[]) => Promise<string[]>;
   /** Null for a thread this bb does not have. */
   thread: (threadId: string) => Promise<ThreadFacts | null>;
   stop: (threadId: string) => Promise<void>;
@@ -157,12 +159,14 @@ export function createPauser(deps: PauserDeps) {
       const facts = found.filter((each) => each !== null);
       // Its agent would start a turn by itself when that work ends. It has not finished, so it is sent on later.
       for (const id of behind) working.add(id);
+      // One that ended on a form goes on with the user's answers: a message of ours would take the form away.
+      const forms = new Set(behind.length === 0 ? [] : await deps.asking(behind.filter((id) => !running.includes(id))).catch(() => []));
       // The pause holds before anything stops, so nothing that stops can wake something else.
       const pausedAt = deps.now();
       if (everything) store.startQuiet(pausedAt);
       for (const { id, title, parentId } of facts) {
         const before = store.get(id);
-        const wasRunning = working.has(id) || (before?.wasRunning ?? false);
+        const wasRunning = (working.has(id) && !forms.has(id)) || (before?.wasRunning ?? false);
         store.save({ threadId: id, title, parentId, wasRunning, pausedAt, ended: before?.ended ?? [], state: "paused", error: null });
       }
       deps.changed();
@@ -217,7 +221,11 @@ export function createPauser(deps: PauserDeps) {
       if (deps.now() - row.pausedAt >= LATE_START_MS) return letGo(threadId);
       // «Send now» starts a turn as well, and its own event can come after this one.
       await deps.sleep(SEND_NOW_MS);
-      if (isPaused(threadId)) await deps.stop(threadId);
+      const held = store.get(threadId);
+      if (held?.state !== "paused") return;
+      // This stop cuts a turn short, whatever the thread did when the pause began: it is sent on later.
+      store.save({ ...held, wasRunning: true });
+      await deps.stop(threadId);
     },
 
     forget(threadId: string) {

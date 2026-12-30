@@ -1,16 +1,20 @@
 # bb-plugin-running-now
 
-A button in the sidebar footer with the list of threads that work now: what each one takes, how long it works, and a pause for one
-or for all. An orange dot on the button shows that something is on pause.
+A button in the sidebar footer with two lists: the threads that wait for you, and those that work now, with what each one takes, how
+long it works, and a pause for one or for all. An orange dot on the button shows that something is on pause.
 
 ![The card](screenshots/card.png)
 
 ## The list
 
+- **Ждут вас** comes first: threads with an orange dot in the sidebar. They asked a question or for an approval, or ended their turn
+  on a `questions` form that nobody has answered. The latest one is on top, with the time since it asked. A question in plain text,
+  without a form, is not seen. A hidden thread is listed when it has asked a question. A thread on pause stays in the list below.
 - **A row** is a thread: its state, its name, the share of a core it takes with its processes, and for how long it works. `фон` means
-  that the turn is over and its background work is not; `ждёт вас` that it has asked something. A click on the name opens the thread.
+  that the turn is over and its background work is not. A click on the name opens the thread.
 - **The icon** shows whether the thread plays or is on pause, and a click switches that. The row keeps its place: newest threads
-  first, a child under its parent.
+  first, a child under its parent. A thread that waits for you shows the orange dot instead; it has a pause only while its turn, an
+  agent or background work of it runs. A busy process it left behind ends with **Всё на паузу** or with its cross.
 - **The arrow** opens the thread's processes; the cross ends one of them.
 - **По расписанию** holds the automations that are on, with the next time, and those on pause. A one-shot whose time passed during
   the pause never starts by itself: **Запустить** starts it once, the cross takes it off the list. One that was run by hand after its
@@ -25,6 +29,8 @@ or for all. An orange dot on the button shows that something is on pause.
   automation that writes to a thread waits too. With everything on pause this holds for all threads.
 - **Your own message** always goes through and takes that thread off the pause. So does **Send now** on a waiting message.
 - **Продолжить всё** sends threads on one at a time, children first, 20 seconds apart, and tells each which processes were ended.
+- A thread that ended on a form gets no message when the pause ends: it waits for your answers again.
+  Nothing tells it that the pause ended its background work.
 - A pause is kept in the plugin's database and outlives a restart. Turning the plugin off lets the waiting messages go.
 
 ## Game mode
@@ -103,6 +109,6 @@ Settings do not come along.
 
 ## Develop
 
-`scripts/test.sh running-now`, then `bb plugin reload running-now`. The rows: `overview.ts`, and `at-work.ts` for what the sidebar knows. Processes: `processes.ts` and `host.ts`; what waits: `hold.ts`;
+`scripts/test.sh running-now`, then `bb plugin reload running-now`. The rows: `overview.ts`, and `at-work.ts` for what the sidebar knows. Forms: `asking.ts` and `questions.ts`, copies of the files in `start-presets`. Processes: `processes.ts` and `host.ts`; what waits: `hold.ts`;
 order of stopping and resuming: `pauser.ts`; automations: `schedules.ts`. Game mode: what is offered `relief-items.ts`, doing and
 undoing `relief.ts`, the machine side `surroundings.ts` with its parsing in `levers.ts`.
