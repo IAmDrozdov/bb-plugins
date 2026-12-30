@@ -21,11 +21,13 @@ const claudeProjects = () => resolve(process.env.CLAUDE_CONFIG_DIR || join(homed
 const codexHome = () => resolve(process.env.CODEX_HOME || join(homedir(), ".codex"));
 const AGENT_FILE = /(?:^|\/)agent-[\w-]+\.jsonl$/;
 
-/** The second account's log folder; null when it is the first account's, whose logs would count twice. */
-function secondProjects(dir: string | null): string | null {
+const realOf = (path: string) => realpath(path).catch(() => path);
+
+/** The second account's log folder; null when it is the first account's, by a link too: its logs would count twice. */
+async function secondProjects(dir: string | null): Promise<string | null> {
   if (dir === null) return null;
   const projects = resolve(dir.startsWith("~/") ? join(homedir(), dir.slice(2)) : dir, "projects");
-  return projects === claudeProjects() ? null : projects;
+  return (await realOf(projects)) === (await realOf(claudeProjects())) ? null : projects;
 }
 
 async function entries(dir: string) {
@@ -57,7 +59,7 @@ async function listFiles(since: number, second: { dir: string; since: number } |
     }
   };
   await claude(claudeProjects(), "claude-code", since);
-  const extra = secondProjects(second?.dir ?? null);
+  const extra = await secondProjects(second?.dir ?? null);
   if (extra !== null && second !== null) await claude(extra, SECOND, second.since);
 
   const codex = codexHome();
@@ -78,7 +80,7 @@ async function listFiles(since: number, second: { dir: string; since: number } |
 async function allowed(path: string, second: string | null): Promise<boolean> {
   if (resolve(path) !== path || !path.endsWith(".jsonl")) return false;
   const real = await realpath(path);
-  const roots = [claudeProjects(), secondProjects(second), join(codexHome(), "sessions"), join(codexHome(), "archived_sessions")];
+  const roots = [claudeProjects(), await secondProjects(second), join(codexHome(), "sessions"), join(codexHome(), "archived_sessions")];
   for (const root of roots) {
     const base = root === null ? null : await realpath(root).catch(() => null);
     if (base !== null && real.startsWith(base + sep)) return true;

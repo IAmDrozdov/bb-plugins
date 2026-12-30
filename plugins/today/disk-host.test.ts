@@ -1,6 +1,6 @@
 // The host side on real git repositories in a temporary home folder; Docker, gh and lsof are faked.
 import { execFile } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -551,6 +551,10 @@ describe("the transcript archive", () => {
 
     rmSync(join(home, "transcripts"), { recursive: true, force: true });
     expect(await host().archive({ archive: "~/transcripts", second: "~/.claude" })).toMatchObject({ copied: 1 });
+    expect(existsSync(join(home, "transcripts", "claude-second"))).toBe(false);
+    mkdirSync(join(home, ".claude-linked"));
+    symlinkSync(join(home, ".claude", "projects"), join(home, ".claude-linked", "projects"));
+    expect(await host().archive({ archive: "~/transcripts", second: "~/.claude-linked" })).toMatchObject({ copied: 0, failed: [] });
     expect(existsSync(join(home, "transcripts", "claude-second"))).toBe(false);
   });
 

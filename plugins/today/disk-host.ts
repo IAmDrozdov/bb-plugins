@@ -860,7 +860,9 @@ export function createDiskHost(deps: DiskHostDeps) {
     const main = resolve(process.env.CLAUDE_CONFIG_DIR || join(home, ".claude"), "projects");
     const trees = [{ source: main, target: join(root, "claude", "projects") }];
     const second = input.second ? resolve(archiveFolder({ archive: input.second }, home)!, "projects") : null;
-    if (second !== null && second !== main) trees.push({ source: second, target: join(root, "claude-second", "projects") });
+    const realOf = (path: string) => realpath(path).catch(() => path);
+    // Both accounts can share one folder through a link.
+    if (second !== null && (await realOf(second)) !== (await realOf(main))) trees.push({ source: second, target: join(root, "claude-second", "projects") });
     const scratch = join(root, ".partial");
     const listings = new Map<string, string[]>();
     const listing = async (dir: string) => {

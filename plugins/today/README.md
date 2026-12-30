@@ -138,7 +138,7 @@ ones read only the files that grew since.
 Claude Code keeps an account's login, settings and logs in its config folder (`CLAUDE_CONFIG_DIR`), so a
 second account is a second folder. With `secondClaudeDir` set, the host also reads
 `<secondClaudeDir>/projects/**/*.jsonl` the same way, stored under the provider `claude-second`; a folder
-whose `projects` is the first account's is left out, so nothing counts twice. A folder set for the first
+whose `projects` is the first account's, or a link to it, is left out, so nothing counts twice. A folder set for the first
 time is listed in full at the next refresh, not only since the last one.
 
 - **Threads.** bb threads whose provider is `secondClaudeProvider` link to these logs by their session id,
