@@ -8,8 +8,8 @@ One repository of bb plugins: `plugins/<id>/`, each with its own package.json, t
 ## Asked to install the plugins on this machine
 
 1. Keep the clone at `~/.bb/bb-plugins`: bb runs the plugins from that folder, so a temporary clone breaks them.
-2. Run `scripts/install.sh` (all) or `scripts/install.sh <id>…`. It fetches packages, installs into the running bb
-   and copies the check into the git hooks.
+2. Run `scripts/install.sh` (all) or `scripts/install.sh <id>…`. It fetches packages and installs into the running bb.
+   Only somebody who commits here needs the git hooks: `scripts/install.sh --hooks`.
 3. `bb plugin list` must show every plugin as `running`. Report the ones that are not, with their error.
 4. Tell the user what needs setting up: `today` wants `gh` signed in, and its `standupProject` and `fixProjects`
    settings; `start-presets` wants its `config` setting; `force-click` wants a Force Touch trackpad and Input Monitoring

@@ -246,7 +246,8 @@ class Parser {
   }
 
   private headOf(start: number): string {
-    return this.source.slice(start, this.at).replace(/[;\s]+$/, "");
+    // Without the look behind, a long run of spaces in the middle is tried from each of them.
+    return this.source.slice(start, this.at).replace(/(?<![;\s])[;\s]+$/, "");
   }
 
   /** Takes the redirects written after a closing bracket or keyword. */

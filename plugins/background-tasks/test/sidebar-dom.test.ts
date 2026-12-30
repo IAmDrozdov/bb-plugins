@@ -8,6 +8,7 @@ import { toggleFold, useFolded } from "../fold";
 import { placeFold } from "../fold-button";
 import { findAnchors, placeAfter, repositionAll } from "../sidebar-dom";
 import { FADE_MS, useTracked } from "../sidebar-rows";
+import { stringsFor } from "../strings";
 import { INITIAL, parseParams, reduce, summaryOf } from "../task-tab";
 
 /** The parts of bb 0.52's thread-list markup this plugin relies on. */
@@ -89,14 +90,16 @@ describe("folding the rows of a thread without child threads", () => {
     const fold = placeFold(anchor!.row, onToggle)!;
     const button = anchor!.row.querySelector<HTMLButtonElement>("[data-bbt-fold]")!;
     expect(button.previousElementSibling!.matches(".wrap[data-bbt-title]")).toBe(true);
-    fold.update(false);
+    fold.update(false, stringsFor("en"));
     expect(button.getAttribute("aria-expanded")).toBe("true");
+    expect(button.getAttribute("aria-label")).toBe("Hide background tasks");
     expect(findAnchors(new Set(["thr_child"]))[0]!.chevron).toBe(false);
     button.click();
     expect(onToggle).toHaveBeenCalledOnce();
     expect(onRow).not.toHaveBeenCalled();
-    fold.update(true);
+    fold.update(true, stringsFor("ru"));
     expect(button.getAttribute("aria-expanded")).toBe("false");
+    expect(button.getAttribute("aria-label")).toBe("Показать фоновые задачи");
     fold.remove();
     expect(anchor!.row.querySelector("[data-bbt-fold], [data-bbt-title]")).toBeNull();
     expect(findAnchors(new Set(["thr_parent"]))[0]!.chevron).toBe(true);
@@ -161,7 +164,7 @@ describe("which threads keep their task rows", () => {
 
 describe("the end summary of a command", () => {
   it("is left out when it only repeats the description, and cut to its first line otherwise", () => {
-    expect(summaryOf("Тестовый счётчик", "Тестовый счётчик")).toBeNull();
+    expect(summaryOf("Test counter", "Test counter")).toBeNull();
     expect(summaryOf(null, "x")).toBeNull();
     expect(summaryOf("Build failed with exit code 2\nmore", "Build")).toBe("Build failed with exit code 2");
     expect(summaryOf('Background command "Build" completed (exit code 0)', "Build")).toBeNull();

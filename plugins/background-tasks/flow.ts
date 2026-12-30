@@ -89,6 +89,9 @@ function plainFlow(command: string): Flow {
 const programOf = (command: string) => baseOf(/^\S+/.exec(command)?.[0] ?? "");
 const baseOf = (path: string) => path.slice(path.lastIndexOf("/") + 1) || path;
 
+/** The look behind keeps it linear: a long run of slashes in the middle is tried once, not from each of them. */
+export const withoutEndSlashes = (path: string) => path.replace(/(?<!\/)\/+$/, "");
+
 const MAX_TEXT = 300;
 export function oneLine(text: string): string {
   const line = text.replace(/\\\n/g, " ").replace(/\s+/g, " ").trim();
@@ -232,20 +235,20 @@ class Reader {
 
   /** How a stage reads on its step: the program, and its words with long paths cut to their names. */
   private stageOf(node: Node, context: Context): { program: string; text: string } {
-    if (node.type === "block") return { program: node.kind === "loop" ? "цикл" : "условие", text: oneLine(node.head) };
+    if (node.type === "block") return { program: node.kind, text: oneLine(node.head) };
     if (node.type !== "simple") return { program: "", text: oneLine(this.source.slice(node.start, node.end)) };
     if (node.words.length === 0) return { program: "", text: oneLine(node.assigns.map((assign) => `${assign.name}=${this.source.slice(assign.value.start, assign.value.end)}`).join(" ") || this.source.slice(node.start, node.end)) };
     const { rest } = this.strip(node.words, this.copy(context));
     const words = rest.length === 0 ? node.words : rest;
     const program = this.valueOf(words[0]!, context);
-    if (program.text === ":" && node.redirects.length > 0) return { program: ":", text: "очистить файл" };
+    if (program.text === ":" && node.redirects.length > 0) return { program: ":", text: "" };
     const text = words
       .map((word, index) => {
         const value = this.valueOf(word, context);
         const raw = this.source.slice(word.start, word.end);
         if (index === 0) return baseOf(value.known ? value.text : raw);
         if (!value.known || value.glob || /\s/.test(value.text) || !/^[\w@.~$+-]*\/[\w@.~$+/-]*$/.test(value.text)) return raw;
-        return value.text.startsWith("/dev/") ? raw : baseOf(value.text.replace(/\/+$/, "")) || raw;
+        return value.text.startsWith("/dev/") ? raw : baseOf(withoutEndSlashes(value.text)) || raw;
       })
       .join(" ");
     const heredoc = node.redirects.find((redirect) => redirect.heredoc !== null)?.heredoc;
@@ -299,7 +302,7 @@ class Reader {
       return known;
     }
     if (this.files.length >= MAX_FILES) return null;
-    return this.addFile(key, { label: baseOf(value.text.replace(/\/+$/, "")), path, sure, inline: null });
+    return this.addFile(key, { label: baseOf(withoutEndSlashes(value.text)), path, sure, inline: null });
   }
 
   private addFile(key: string, file: Omit<FlowFile, "id">): number {

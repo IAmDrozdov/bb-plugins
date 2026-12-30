@@ -15,6 +15,8 @@ composer of a chat into that line.
   itself. The New thread screen and the editor of a sent or queued message do not fold.
 - **The whole composer in one line**, off by default: see below.
 
+The panel and its messages are in English, or in Russian with `bb plugin config small-input set language ru`.
+
 To get bb's field back, `bb plugin disable small-input`.
 
 ## The whole composer in one line
@@ -29,7 +31,7 @@ instead of 114:
   reasoning level, the permission mode (orange with Full Access), the limit and the context. A click there opens bb's own list, the
   choice counts from the next message. A press outside, Escape or the button closes the panel.
 - The ring around "AI" is the plan's limit for the provider and the model of the chat: the fullest of its windows (five hours, a
-  week, a week of one model), orange from 80 % and red from 95 %, as on bb's card of limits. The panel says which window it is
+  week, a week of one model), orange from 80% and red from 95%, as on bb's card of limits. The panel says which window it is
   and when it starts anew. A provider that reports no limits has no ring.
 - The context is in the panel, and in the Info tab of the side panel beside the project, the folder and the branch that stood
   under the field.
@@ -59,7 +61,7 @@ its line in the list opens the thread.
   `auto`: a chat can hold text from anywhere, so nothing gives a reviewer full access but the setting. In `accept-edits` it may
   stop and wait until you allow a command.
 - That a reviewer changes nothing is an instruction in its prompt (`reviews.ts`), not a lock: bb has no read-only mode.
-- Two reviews that end at the same moment reach the chat as «completed» without their text: bb joins such messages. The
+- Two reviews that end at the same moment reach the chat as "completed" without their text: bb joins such messages. The
   reports are then in the threads.
 - Each review uses the plan of its own provider. The check marks are remembered on the device.
 
@@ -132,13 +134,13 @@ Markup it relies on: `[data-thread-window]`, `[data-app-composer-role="primary"]
 ### A place for another plugin
 
 A plugin with a control of its own in the composer can move it into the panel: `[data-small-input-slot="<thread id>"]` is an
-empty place in the row «Подписка», and `small-input:slot` is sent on `window` when one comes or goes. The place is there
+empty place in the row "Subscription", and `small-input:slot` is sent on `window` when one comes or goes. The place is there
 while the panel is closed too, and the row shows only when something is drawn in it. Draw into it with a portal, inside an
 element with the plugin's own `data-bb-plugin` attributes, or its styles do not apply.
 
-A plugin that runs the chat on another account than bb's own can also say the limits of that account: put the windows bb reports
-for it (`label`, `usedPercent`, `resetsAt`, `kind`, `model`) as JSON into `data-small-input-limits` on an element in that place.
-The ring shows them instead of what bb reads (`limits.ts`), `[]` shows none.
+The control may say limits of its own for the ring: windows in the shape bb reports them (`label`, `usedPercent`, `resetsAt`,
+`kind`, `model`) as JSON in `data-small-input-limits` on an element in that place. The ring then shows them instead of what bb
+reads (`limits.ts`), `[]` shows none.
 
 ## Develop
 

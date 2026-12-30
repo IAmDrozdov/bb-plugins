@@ -29,7 +29,7 @@ test("only the configured prefixes are tickets", () => {
 });
 
 test("a task that names several tickets belongs to the one in its first line", () => {
-  assert.equal(taskTicket("/solve-task TASK-101\nblocked by TASK-102", "TASK"), "TASK-101");
+  assert.equal(taskTicket("/build TASK-101\nblocked by TASK-102", "TASK"), "TASK-101");
   assert.equal(taskTicket("Compare\nTASK-101 and TASK-102", "TASK"), null);
   assert.equal(taskTicket("Fix login", "TASK"), null);
 });

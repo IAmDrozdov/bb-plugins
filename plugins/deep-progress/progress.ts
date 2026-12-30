@@ -1,5 +1,5 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import type { Entry, Step } from "./schema";
+import type { Entry, Reason, Step, Tool } from "./schema";
 import { formTitles } from "./questions";
 import { isBb, single } from "./shell";
 import { turnSender, workTurn, type Request } from "./requests";
@@ -74,50 +74,51 @@ export function forecast(plans: Plan[], now: number, complete = true): Entry["es
     : null;
 }
 
-function tool(item: Item): string {
+/** What kind of tool ran and what it said about itself. */
+function toolOf(item: Item): { tool: Tool; action: string } {
   switch (item.type) {
     case "commandExecution":
-      return item.description || "Команда в терминале";
+      return { tool: "command", action: item.description || "" };
     case "fileChange":
-      return "Правка файлов";
+      return { tool: "edit", action: "" };
     case "fileRead":
-      return "Чтение " + item.path.split(/[\\/]/).pop();
+      return { tool: "read", action: item.path.split(/[\\/]/).pop() ?? "" };
     case "search":
-      return "Поиск по проекту";
+      return { tool: "search", action: "" };
     case "webSearch":
-      return "Поиск в интернете";
+      return { tool: "web", action: "" };
     case "webFetch":
-      return "Чтение страницы";
+      return { tool: "page", action: "" };
     case "contextCompaction":
-      return "Сжатие контекста";
+      return { tool: "compaction", action: "" };
     case "imageView":
-      return "Просмотр изображения";
+      return { tool: "view", action: "" };
     case "imageGeneration":
-      return "Создание изображения";
+      return { tool: "image", action: "" };
     case "toolCall":
-      return item.tool;
+      return { tool: "", action: item.tool };
     case "delegation":
-      return item.label || "Задача агента";
+      return { tool: "agent", action: item.label || "" };
     case "backgroundTask":
-      return item.workflowName || item.description || "Фоновая задача";
+      return { tool: "background", action: item.workflowName || item.description || "" };
     default:
-      return "";
+      return { tool: "", action: "" };
   }
 }
 
-const stops = {
-  "manual-stop": "Остановлен вручную",
-  "host-daemon-restarted": "Процесс bb на машине перезапустился",
-  "host-removed": "Машина удалена",
-  "provider-turn-idle": "Провайдер перестал отвечать",
-  "server-restarted": "Сервер bb перезапустился",
+const stops: Record<string, Reason> = {
+  "manual-stop": "manualStop",
+  "host-daemon-restarted": "daemonRestarted",
+  "host-removed": "hostRemoved",
+  "provider-turn-idle": "providerIdle",
+  "server-restarted": "serverRestarted",
 };
 
 // Never send command lines, tool results, prompts or raw errors through the RPC.
-function errorLabel(text: string) {
-  if (/host daemon disconnected|host connection lost/i.test(text)) return "Потеряна связь с машиной";
-  if (/rate.limit|quota exceeded/i.test(text)) return "Достигнут лимит провайдера";
-  return "Ошибка выполнения";
+function errorReason(text: string): Reason {
+  if (/host daemon disconnected|host connection lost/i.test(text)) return "hostLost";
+  if (/rate.limit|quota exceeded/i.test(text)) return "limit";
+  return "failed";
 }
 
 export function base(info: Info): Entry {
@@ -137,7 +138,9 @@ export function base(info: Info): Entry {
     message: "",
     messageAt: null,
     messageSeq: null,
+    tool: "",
     action: "",
+    actionFailed: false,
     actionAt: null,
     plan: [],
     planAt: null,
@@ -146,6 +149,7 @@ export function base(info: Info): Entry {
     questionsSeq: null,
     estimate: null,
     background: [],
+    workflows: 0,
     waitingFor: [],
     stale: false,
     partial: false,
@@ -198,15 +202,16 @@ export function describe(
   row.workStart = span.at;
   const sender = (turn: string | null) => turnSender(context.requests, turn);
   const plans: Plan[] = [];
-  const running = new Map<string, { text: string; at: number; wait?: string }>();
-  let error = "",
-    stop = "",
-    result = "",
+  const running = new Map<string, { tool: Tool; action: string; at: number; wait?: string }>();
+  let error: Reason = "",
+    stop: Reason = "";
+  let result = "",
     writing = "",
     fragment = "";
   let form: Form | null | undefined;
   row.start = start?.createdAt ?? null;
   row.background = tasks;
+  row.workflows = info.activity.activeWorkflowCount;
   const moving = info.status === "active" || info.status === "starting" || info.status === "pending";
   for (const e of events) {
     const turn = e.scope.kind === "turn" ? e.scope.turnId : null;
@@ -231,13 +236,13 @@ export function describe(
     if (e.type === "turn/completed" && (start || !moving)) {
       result = e.data.status;
       row.end = at;
-      if (e.data.error) error = errorLabel(e.data.error.message);
+      if (e.data.error) error = errorReason(e.data.error.message);
     }
     if (e.type === "system/thread/interrupted") {
-      stop = e.data.cause === "host-connection-lost" ? "Потеряна связь с машиной" : stops[e.data.reason];
+      stop = e.data.cause === "host-connection-lost" ? "hostLost" : (stops[e.data.reason] ?? "");
       row.end ??= at;
     }
-    if (e.type === "system/error" || e.type === "provider/error") error = errorLabel(e.data.message);
+    if (e.type === "system/error" || e.type === "provider/error") error = errorReason(e.data.message);
     if (e.type === "item/agentMessage/delta" && writing && e.data.itemId === writing && !e.data.parentToolCallId) {
       if (fragment.length < 400) fragment += e.data.delta.slice(0, 400);
       row.message = excerpt(fragment.split(/(?:```|~~~)/, 1)[0]);
@@ -263,15 +268,15 @@ export function describe(
         row.messageSeq = done ? e.seq : null;
       }
     } else {
-      const text = excerpt(tool(item), 110);
-      if (!text) continue;
+      const { tool, action: said } = toolOf(item);
+      const action = excerpt(said, 110);
+      if (!tool && !action) continue;
       if (done) {
         running.delete(item.id);
-        row.action = text + ("status" in item && item.status === "failed" ? " · ошибка" : "");
-        row.actionAt = at;
+        Object.assign(row, { tool, action, actionFailed: "status" in item && item.status === "failed", actionAt: at });
       } else {
         const wait = item.type === "commandExecution" ? waitTarget(item.command) : undefined;
-        running.set(item.id, { text, at, wait });
+        running.set(item.id, { tool, action, at, wait });
       }
     }
   }
@@ -296,41 +301,40 @@ export function describe(
   }
   const bg = backgroundCount(info);
   const runtime = info.runtime.displayStatus;
-  const state = (value: Entry["state"], reason = "") => {
+  const state = (value: Entry["state"], reason: Reason = "") => {
     row.state = value;
     row.reason = reason;
     return row;
   };
-  if (info.hasPendingInteraction) return state("waiting", "Нужен ответ или разрешение");
+  if (info.hasPendingInteraction) return state("waiting", "needsAnswer");
   if (info.status === "error" || runtime === "error")
-    return state("failed", error && error !== "Ошибка выполнения" ? error : stop || "Ошибка выполнения");
-  if (info.queuedWork === "failed") return state("failed", "Не удалось отправить сообщение");
-  if (runtime === "waiting-for-host") return state("queued", "Ожидает подключения машины");
-  if (runtime === "provisioning") return state("queued", "Подготовка окружения");
+    return state("failed", error && error !== "failed" ? error : stop || "failed");
+  if (info.queuedWork === "failed") return state("failed", "notSent");
+  if (runtime === "waiting-for-host") return state("queued", "waitsForHost");
+  if (runtime === "provisioning") return state("queued", "provisioning");
   if (info.status === "pending" || info.status === "starting" || (row.end && info.status === "active" && !bg)) {
-    if (row.end) Object.assign(row, base(info), { background: tasks, partial: row.partial });
-    return state("queued", info.status === "pending" ? "В очереди" : "Запуск");
+    if (row.end) Object.assign(row, base(info), { background: tasks, workflows: row.workflows, partial: row.partial });
+    return state("queued", info.status === "pending" ? "pending" : "starting");
   }
-  if (info.status === "active" && bg && row.end) return state("working", "Работа в фоне");
-  if (info.status === "stopping") return state("working", "Останавливается");
+  if (info.status === "active" && bg && row.end) return state("working", "background");
+  if (info.status === "stopping") return state("working", "stopping");
   if (info.status === "active") {
     const latest = [...running.values()].at(-1);
     if (latest) {
-      row.action = latest.text;
-      row.actionAt = latest.at;
+      Object.assign(row, { tool: latest.tool, action: latest.action, actionFailed: false, actionAt: latest.at });
     }
     row.waitingFor = [...new Set([...running.values()].flatMap((r) => (r.wait ? [r.wait] : [])))];
     if (!bg && !row.waitingFor.length && !row.planOld && !row.questions.length) {
       const own = plans.filter((p) => !start || p.seq >= start.seq);
       row.estimate = forecast(own, now, context.complete);
     }
-    return state("working", latest ? "Выполняется" : writing && !row.message ? "Начат ответ" : "");
+    return state("working", latest ? "running" : writing && !row.message ? "writing" : "");
   }
-  if (info.queuedWork === "waiting") return state("queued", "Сообщение в очереди");
-  if (form && result === "completed") return state("waiting", "Ждёт ответа на вопросы");
-  if (bg) return state("working", "Работа в фоне");
-  if (stop || result === "interrupted") return state("stopped", stop || "Ход прерван");
-  if (result === "failed") return state("failed", error || "Ошибка выполнения");
+  if (info.queuedWork === "waiting") return state("queued", "messageQueued");
+  if (form && result === "completed") return state("waiting", "questions");
+  if (bg) return state("working", "background");
+  if (stop || result === "interrupted") return state("stopped", stop || "interrupted");
+  if (result === "failed") return state("failed", error || "failed");
   return state(result === "completed" ? "finished" : "idle");
 }
 

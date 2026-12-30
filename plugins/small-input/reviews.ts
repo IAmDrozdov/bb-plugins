@@ -2,6 +2,7 @@
 import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { levelName, type Reviewer } from "./reviewers";
+import type { Strings } from "./strings";
 
 const threadId = z.string().min(1);
 const running = z.array(z.object({ id: z.string(), threadId: z.string() }));
@@ -51,7 +52,7 @@ Then:
 - what you did not check.`;
 }
 
-export function reviews(bb: BbPluginApi, reviewers: () => Promise<Reviewer[]>) {
+export function reviews(bb: BbPluginApi, setting: () => Promise<{ reviewers: Reviewer[]; words: Strings }>) {
   /** What still runs for this chat, the newest review of each reviewer. */
   async function runningOf(chatId: string): Promise<Review[]> {
     // The child of a hidden chat is hidden too.
@@ -83,9 +84,9 @@ export function reviews(bb: BbPluginApi, reviewers: () => Promise<Reviewer[]>) {
   };
 
   async function start(chatId: string, ids: string[]) {
-    const [chat, known, before] = await Promise.all([bb.sdk.threads.get({ threadId: chatId }), reviewers(), runningOf(chatId)]);
+    const [chat, { reviewers: known, words }, before] = await Promise.all([bb.sdk.threads.get({ threadId: chatId }), setting(), runningOf(chatId)]);
     const chosen = known.filter(({ id }) => ids.includes(id));
-    if (chosen.length === 0) throw new Error("Этих моделей больше нет в настройке reviewers.");
+    if (chosen.length === 0) throw new Error(words.gone);
     const failed: { id: string; message: string }[] = [];
     const started: Review[] = [];
     for (const reviewer of chosen.filter(({ id }) => !before.some((review) => review.id === id))) {
@@ -98,7 +99,7 @@ export function reviews(bb: BbPluginApi, reviewers: () => Promise<Reviewer[]>) {
           model: reviewer.model,
           reasoningLevel: reviewer.level,
           permissionMode: await modeFor(reviewer),
-          title: `Ревью: ${reviewer.name}`,
+          title: words.reviewTitle(reviewer.name),
           prompt: reviewPrompt(chatId, reviewer, chosen, chat.environmentId !== null),
           pluginMetadata: { [REVIEWER]: reviewer.id },
         });

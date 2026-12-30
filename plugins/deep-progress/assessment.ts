@@ -1,9 +1,10 @@
 import type { Entry, Evidence, Report, Step } from "./schema";
+import type { Strings } from "./strings";
 
 // A phrase match is a link to a related plan step, never a proof of delivery.
 
 const NEGATION =
-  /(?:^|[\s,;:(«"'])(?:не|ни|без|нельзя|запрещено|никогда|никаких|ничего|don't|do not|never|without|not|no)(?=$|[\s,.;:!?)»"'])/i;
+  /(?:^|[\s,;:(«"'])(?:не|ни|без|нельзя|запрещено|никогда|никаких|ничего|don['’]t|do not|never|without|not|no)(?=$|[\s,.;:!?)»"'])/i;
 const DUTY = /(?:^|[\s,;:(«"'])(?:только|обязательно|должен|должна|должно|нужно|must|only|always)(?=$|[\s,.;:!?)»"'])/i;
 const STOP = new Set(
   "чтобы этот этого эту который которая которые также нужно надо если только сделать будет есть with that this from into should make after before when then".split(
@@ -110,28 +111,19 @@ export function dependencies(focus: Entry, report: Report) {
 }
 
 /** Reliability of a plan estimate: a simple rule over the measured step durations. */
-export function reliability(estimate: NonNullable<Entry["estimate"]>) {
-  return estimate.samples >= 4 && estimate.longest <= 2 * estimate.shortest ? "средняя" : "низкая";
+export function reliability(estimate: NonNullable<Entry["estimate"]>): "medium" | "low" {
+  return estimate.samples >= 4 && estimate.longest <= 2 * estimate.shortest ? "medium" : "low";
 }
 
-export function confidence(row: Entry, report: Report, now: number) {
-  if (row.stale || row.partial || report.missing || report.pending) return "Данные неполны. Срок неизвестен.";
-  if (row.questions.length || row.state === "waiting") return "Срок зависит от ответа на вопросы.";
-  if (row.waitingFor.length || row.state === "queued") return "Срок зависит от ожидания.";
-  if (row.state !== "working") return "Нет активного хода для прогноза.";
-  if (row.background.length) return "Длительность фоновых задач неизвестна.";
-  if (row.planOld) return "План составлен в прошлом ходе. Срок по нему не оценивается.";
+export function confidence(row: Entry, report: Report, now: number, { forecast: t }: Strings) {
+  if (row.stale || row.partial || report.missing || report.pending) return t.incomplete;
+  if (row.questions.length || row.state === "waiting") return t.questions;
+  if (row.waitingFor.length || row.state === "queued") return t.waiting;
+  if (row.state !== "working") return t.quiet;
+  if (row.background.length || row.workflows) return t.background;
+  if (row.planOld) return t.oldPlan;
   const eta = row.estimate;
   if (!eta || eta.at <= now)
-    return row.plan.length ? "Нет устойчивого темпа для оценки срока." : "Агент не сообщил план.";
-  const minutes = Math.ceil((eta.at - now) / 60_000);
-  return (
-    "До конца плана ≈ " +
-    minutes +
-    " мин. Надёжность " +
-    reliability(eta) +
-    ". Измерено шагов · " +
-    eta.samples +
-    (eta.longest > 2 * eta.shortest ? ". Время шагов сильно различается." : ".")
-  );
+    return row.plan.length ? t.noPace : t.noPlan;
+  return t.left(Math.ceil((eta.at - now) / 60_000), reliability(eta), eta.samples, eta.longest > 2 * eta.shortest);
 }

@@ -9,8 +9,8 @@ const pr = (repo: string, number: number, title: string, h: number, { draft = fa
   reviewDecision: review, mergeable: merge, repository: { nameWithOwner: `acme/${repo}` },
   commits: { nodes: [{ commit: { statusCheckRollup: { state: checks } } }] } });
 const nodes = [
-  pr("web", 128, "Корзина гостя сохраняется в cookie", 0.4, { review: "APPROVED" }),
-  pr("web", 126, "Тёмная тема в настройках профиля", 3, { review: "REVIEW_REQUIRED", checks: "FAILURE" }),
-  pr("api", 64, "Лимит запросов на поиск товаров", 7, { review: "CHANGES_REQUESTED", merge: "CONFLICTING" }),
-  pr("api", 67, "Вебхуки оплаты: повтор при ошибке", 26, { draft: true, checks: "PENDING" })];
+  pr("web", 128, "Guest cart is kept in a cookie", 0.4, { review: "APPROVED" }),
+  pr("web", 126, "Dark theme in the profile settings", 3, { review: "REVIEW_REQUIRED", checks: "FAILURE" }),
+  pr("api", 64, "Rate limit for the product search", 7, { review: "CHANGES_REQUESTED", merge: "CONFLICTING" }),
+  pr("api", 67, "Payment webhooks: retry on an error", 26, { draft: true, checks: "PENDING" })];
 console.log(JSON.stringify({ data: { search: { issueCount: nodes.length, nodes } } }));

@@ -2,16 +2,16 @@
   "name": "bb-plugin-project-notes",
   "version": "0.1.0",
   "type": "module",
-  "keywords": [
-    "bb-plugin"
-  ],
+  "license": "MIT",
+  "keywords": ["bb-plugin", "notes", "scratchpad", "sidebar", "reminder"],
   "engines": {
     "bb": ">=0.52",
     "bbPluginSdk": ">=0.6.255"
   },
+  "bbMarketplace": {"category": "memory-and-context", "screenshots": ["./screenshots/note.png"]},
   "bb": {
     "name": "Project Notes",
-    "description": "A short note per project, opened from the project's row in the sidebar.",
+    "description": "Keep a short note on each project, one click away in the sidebar.",
     "branding": {
       "icon": "FileText"
     },

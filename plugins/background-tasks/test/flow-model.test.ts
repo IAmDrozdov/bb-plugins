@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFlow } from "../flow";
 import { boardOf, emptyOutput, outputNote, pickOutput, pickSource, sourceNote, wantMode } from "../flow-model";
 import type { FileFact } from "../shared";
+import { stringsFor } from "../strings";
 
 const read = (command: string) => readFlow(command, { cwd: "/repo" });
 const START = 1_000_000;
@@ -73,29 +74,41 @@ describe("what opens by itself", () => {
 });
 
 describe("notes", () => {
+  const en = stringsFor("en");
+  const ru = stringsFor("ru");
   const flow = read("sh a.sh > a.log");
   const [log, script] = flow.files;
   it("says how an output is doing", () => {
-    expect(outputNote(log!, fact({ ageMs: 2_000 }), running, 0)).toEqual({ tone: "live", text: "10 Б · пишется" });
-    expect(outputNote(log!, fact({ ageMs: 2_000 }), running, 30_000)).toEqual({ tone: "plain", text: "10 Б · 32 с назад" });
-    expect(outputNote(log!, fact({ status: "missing" }), running, 0).text).toBe("ещё не создан");
-    expect(outputNote(log!, fact({ status: "missing" }), ended, 0).text).toBe("файла нет");
-    expect(outputNote(log!, fact({ modifiedAt: START - 10_000 }), running, 0).text).toBe("10 Б · старше запуска");
-    expect(outputNote(log!, fact(), ended, 0)).toEqual({ tone: "plain", text: "10 Б" });
-    expect(outputNote(log!, fact({ modifiedAt: START + 90_000 }), ended, 0).tone).toBe("warn");
+    expect(outputNote(log!, fact({ ageMs: 2_000 }), running, 0, en)).toEqual({ tone: "live", text: "10 B · writing" });
+    expect(outputNote(log!, fact({ ageMs: 2_000 }), running, 30_000, en)).toEqual({ tone: "plain", text: "10 B · 32s ago" });
+    expect(outputNote(log!, fact({ status: "missing" }), running, 0, en).text).toBe("not created yet");
+    expect(outputNote(log!, fact({ status: "missing" }), ended, 0, en).text).toBe("no file");
+    expect(outputNote(log!, fact({ modifiedAt: START - 10_000 }), running, 0, en).text).toBe("10 B · older than this run");
+    expect(outputNote(log!, fact(), ended, 0, en)).toEqual({ tone: "plain", text: "10 B" });
+    expect(outputNote(log!, fact({ modifiedAt: START + 90_000 }), ended, 0, en).tone).toBe("warn");
+    expect(outputNote(log!, fact({ modifiedAt: START + 90_000 }), ended, 0, en, true)).toEqual({ tone: "plain", text: "10 B · finished in background" });
   });
 
   it("warns when a script is not the one that ran", () => {
-    expect(sourceNote(flow, script!, fact({ modifiedAt: START - 1 }), running)).toEqual({ tone: "plain", text: "10 Б" });
-    expect(sourceNote(flow, script!, fact(), running)).toEqual({ tone: "warn", text: "10 Б · изменён после запуска" });
+    expect(sourceNote(flow, script!, fact({ modifiedAt: START - 1 }), running, en)).toEqual({ tone: "plain", text: "10 B" });
+    expect(sourceNote(flow, script!, fact(), running, en)).toEqual({ tone: "warn", text: "10 B · changed after the start" });
     // The command wrote this one itself.
     const own = read("sleep 5; cat > b.py <<'E'\nprint(1)\nE\npython3 b.py");
-    expect(sourceNote(own, own.files[0]!, fact(), running).tone).toBe("plain");
+    expect(sourceNote(own, own.files[0]!, fact(), running, en).tone).toBe("plain");
   });
 
   it("calls the output deleted only on the machine's word", () => {
-    expect(emptyOutput("missing", false)).toContain("уже удалён");
-    expect(emptyOutput("unread", false)).toBe("Вывод пока не прочитан.");
-    expect(emptyOutput("missing", true)).toBe("Файл вывода ещё не создан.");
+    expect(emptyOutput("missing", false, en)).toContain("The output is gone");
+    expect(emptyOutput("unread", false, en)).toBe("The output has not been read yet.");
+    expect(emptyOutput("missing", true, en)).toBe("The output file has not been created yet.");
+  });
+
+  it("says the same in Russian", () => {
+    expect(outputNote(log!, fact({ ageMs: 2_000 }), running, 0, ru).text).toBe("10 Б · пишется");
+    expect(outputNote(log!, fact({ ageMs: 2_000 }), running, 30_000, ru).text).toBe("10 Б · 32 с назад");
+    expect(sourceNote(flow, script!, fact(), running, ru).text).toBe("10 Б · изменён после запуска");
+    const inline = read("python3 - <<'E'\nprint(1)\nprint(2)\nE");
+    expect([en, ru].map((t) => sourceNote(inline, inline.files[0]!, null, running, t).text)).toEqual(["from the command · 2 lines", "из команды · 2 строки"]);
+    expect(emptyOutput("missing", false, ru)).toContain("уже удалён");
   });
 });

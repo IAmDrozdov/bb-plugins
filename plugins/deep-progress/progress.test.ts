@@ -3,7 +3,11 @@ import { describe, forecast, waitTarget, type Event, type Info, type Threads } f
 import { layout, overview } from "./tree";
 import { reader } from "./server";
 import { fold, requestLog, type Log, type Request } from "./requests";
-import { brief } from "./view";
+import { stringsFor } from "./strings";
+import { actionText, brief, reasonText, span, when } from "./view";
+
+const en = stringsFor("en");
+const ru = stringsFor("ru");
 
 function info(status = "active", id = "root", parentThreadId: string | null = null) {
   return {
@@ -102,7 +106,7 @@ test("a turn started by a child's report keeps the task's plan and unanswered qu
   });
   expect(row).toMatchObject({
     state: "waiting",
-    reason: "Ждёт ответа на вопросы",
+    reason: "questions",
     turnBy: "notice",
     workStart: start.createdAt,
     planOld: true,
@@ -113,7 +117,8 @@ test("a turn started by a child's report keeps the task's plan and unanswered qu
     estimate: null,
   });
   expect(row.plan.filter((s) => s.status !== "completed")).toHaveLength(3);
-  expect(brief(row, false)).toEqual({ source: "Вопросы · 1", text: "Where to store" });
+  expect(brief(row, false, en)).toEqual({ source: "Questions · 1", text: "Where to store" });
+  expect(brief(row, false, ru)).toEqual({ source: "Вопросы · 1", text: "Where to store" });
   // The user's answer starts a task turn: the old plan and form are gone.
   const answered = describe(
     info("idle"),
@@ -168,18 +173,18 @@ test("keeps a completed turn distinct from unanswered questions and background w
   expect(asRow(info("idle"), [start, quoted, end]).state).toBe("finished");
   const bg = info("idle");
   bg.activity.activeBackgroundAgentCount = 1;
-  expect(asRow(bg, [start, end])).toMatchObject({ state: "working", reason: "Работа в фоне" });
+  expect(asRow(bg, [start, end])).toMatchObject({ state: "working", reason: "background" });
   expect(asRow(info("idle"), [])).toMatchObject({ state: "idle" });
   expect(asRow(info("pending"), [])).toMatchObject({ state: "queued" });
 });
 
 test("distinguishes a manual stop and a disconnected host from successful completion", () => {
   const stop = event(4, "system/thread/interrupted", { reason: "manual-stop" });
-  expect(asRow(info("idle"), [start, stop])).toMatchObject({ state: "stopped", reason: "Остановлен вручную" });
+  expect(asRow(info("idle"), [start, stop])).toMatchObject({ state: "stopped", reason: "manualStop" });
   const error = event(5, "system/error", { message: "Thread interrupted because the host daemon disconnected" });
   expect(asRow(info("error"), [start, error])).toMatchObject({
     state: "failed",
-    reason: "Потеряна связь с машиной",
+    reason: "hostLost",
   });
 });
 
@@ -224,7 +229,7 @@ test("the path to a working grandchild stays visible under a quiet parent", () =
     ["worker", 2],
   ]);
   expect(tree.history[0].row.id).toBe("old");
-  expect(overview({ rows, at: 300_000, missing: 0, pending: 0 }).title).toContain("В работе · 1");
+  expect(overview({ rows, at: 300_000, missing: 0, pending: 0 }, en).title).toContain("Working · 1");
 });
 
 test("an archived thread that still works stays visible and counted", () => {
@@ -232,7 +237,7 @@ test("an archived thread that still works stays visible and counted", () => {
   const archived = { ...asRow(info("active", "bg", "root"), plans), archived: true };
   const tree = layout([root, archived]);
   expect(tree.main.map((r) => r.row.id)).toEqual(["root", "bg"]);
-  expect(overview({ rows: [root, archived], at: 300_000, missing: 0, pending: 0 }).title).toBe("В работе · 1");
+  expect(overview({ rows: [root, archived], at: 300_000, missing: 0, pending: 0 }, en).title).toBe("Working · 1");
   expect(layout([root, { ...archived, state: "failed" }]).history.map((r) => r.row.id)).toEqual(["bg"]);
 });
 
@@ -247,9 +252,28 @@ test("parallel forecasts use the later plan and disappear for incomplete data", 
   const a = asRow(info(), plans);
   const b = { ...a, id: "b", estimate: { ...a.estimate!, at: 500_000 } };
   const full = { rows: [a, b], at: 300_000, missing: 0, pending: 0 };
-  expect(overview(full).estimate).toBe(500_000);
-  expect(overview({ ...full, missing: 1 }).estimate).toBeNull();
-  expect(overview({ ...full, rows: [a, { ...b, estimate: null }] }).estimate).toBeNull();
+  expect(overview(full, en).estimate).toBe(500_000);
+  expect(overview({ ...full, missing: 1 }, en).estimate).toBeNull();
+  expect(overview({ ...full, rows: [a, { ...b, estimate: null }] }, en).estimate).toBeNull();
+});
+
+test("states, tools, times and durations are named in the chosen language", () => {
+  const row = asRow(info("error"), [
+    start,
+    event(3, "item/completed", { item: { type: "fileRead", id: "a", path: "/Users/me/acme/plan.md", status: "failed" } }),
+    event(4, "system/thread/interrupted", { reason: "server-restarted" }),
+  ]);
+  expect([reasonText(row, en), actionText(row, en)]).toEqual(["The bb server restarted", "Reading plan.md · failed"]);
+  expect([reasonText(row, ru), actionText(row, ru)]).toEqual(["Сервер bb перезапустился", "Чтение plan.md · ошибка"]);
+  const workflow = info("idle");
+  workflow.activity.activeWorkflowCount = 2;
+  expect(brief(asRow(workflow, [start, end]), false, en)).toEqual({ source: "Background", text: "Running workflows · 2" });
+  expect(brief(asRow(workflow, [start, end]), false, ru)).toEqual({ source: "В фоне", text: "Активных процессов workflow · 2" });
+  expect([20_000, 300_000, 3_900_000].map((ms) => span(ms, en))).toEqual(["< 1 min", "5 min", "1 h 5 min"]);
+  expect([20_000, 300_000, 3_900_000].map((ms) => span(ms, ru))).toEqual(["< 1 мин", "5 мин", "1 ч 5 мин"]);
+  const day = new Date(2030, 0, 15, 14, 5).getTime();
+  expect(when(day, en)).toBe("15 Jan 14:05");
+  expect(when(day, ru)).toBe("15 янв. 14:05");
 });
 
 function api(

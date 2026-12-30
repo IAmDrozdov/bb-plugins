@@ -2,8 +2,14 @@
   "name": "bb-plugin-background-tasks",
   "version": "0.1.0",
   "type": "module",
+  "license": "MIT",
   "keywords": [
-    "bb-plugin"
+    "bb-plugin",
+    "claude-code",
+    "subagents",
+    "shell-commands",
+    "logs",
+    "sidebar"
   ],
   "engines": {
     "bb": ">=0.52",
@@ -11,7 +17,7 @@
   },
   "bb": {
     "name": "Background Tasks",
-    "description": "Shows a thread's running background commands and agents as rows in the sidebar tree, with their live output in the thread's side panel.",
+    "description": "See the commands and agents a thread runs in the background: a sidebar row for each, with live output and a Stop button in a tab.",
     "branding": {
       "icon": "Terminal"
     },
@@ -19,6 +25,12 @@
     "app": "./app.tsx",
     "host": "./host.ts",
     "skills": []
+  },
+  "bbMarketplace": {
+    "category": "tasks-and-workflows",
+    "screenshots": [
+      "./screenshots/task.png"
+    ]
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.5.1",

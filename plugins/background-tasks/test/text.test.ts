@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { stepsOf, readPrompt, summarizeInput } from "../transcript";
+import { stringsFor } from "../strings";
 import { appendOutput, cleanTerminalText, formatBytes, formatDuration, formatElapsed, MAX_OUTPUT_CHARS, mergeSteps, mergeTexts, withoutTrailer } from "../text";
 
 describe("terminal text", () => {
@@ -107,15 +108,23 @@ describe("agent transcript", () => {
   });
 });
 
+const en = stringsFor("en");
+const ru = stringsFor("ru");
+
 describe("time", () => {
   it("formats elapsed and finished durations", () => {
-    expect(formatElapsed(42_400)).toBe("42 с");
-    expect(formatElapsed(3 * 60_000 + 5_000)).toBe("3 мин");
-    expect(formatElapsed(65 * 60_000)).toBe("1 ч 5 мин");
-    expect(formatElapsed(120 * 60_000)).toBe("2 ч");
-    expect(formatElapsed(-5)).toBe("0 с");
-    expect(formatDuration(389_990)).toBe("6 мин 30 с");
-    expect(formatDuration(120_000)).toBe("2 мин");
+    expect(formatElapsed(42_400, en)).toBe("42s");
+    expect(formatElapsed(3 * 60_000 + 5_000, en)).toBe("3m");
+    expect(formatElapsed(65 * 60_000, en)).toBe("1h 5m");
+    expect(formatElapsed(120 * 60_000, en)).toBe("2h");
+    expect(formatElapsed(-5, en)).toBe("0s");
+    expect(formatDuration(389_990, en)).toBe("6m 30s");
+    expect(formatDuration(120_000, en)).toBe("2m");
+  });
+
+  it("follows the language", () => {
+    expect([42_400, 65 * 60_000, 120 * 60_000].map((ms) => formatElapsed(ms, ru))).toEqual(["42 с", "1 ч 5 мин", "2 ч"]);
+    expect([389_990, 120_000].map((ms) => formatDuration(ms, ru))).toEqual(["6 мин 30 с", "2 мин"]);
   });
 });
 
@@ -135,7 +144,12 @@ describe("a command's files", () => {
     expect(mergeTexts(texts, [])).toBe(texts);
   });
 
-  it("writes sizes the Russian way", () => {
-    expect([955, 1946, 12_582_912].map(formatBytes)).toEqual(["955 Б", "1,9 КБ", "12 МБ"]);
+  it("writes sizes, numbers and plurals the way of each language", () => {
+    expect([955, 1946, 12_582_912].map((bytes) => formatBytes(bytes, en))).toEqual(["955 B", "1.9 KB", "12 MB"]);
+    expect([955, 1946, 12_582_912].map((bytes) => formatBytes(bytes, ru))).toEqual(["955 Б", "1,9 КБ", "12 МБ"]);
+    expect([1, 2, 1200].map(en.lines)).toEqual(["1 line", "2 lines", "1,200 lines"]);
+    expect([1, 3, 5, 11, 21].map(ru.lines)).toEqual(["1 строка", "3 строки", "5 строк", "11 строк", "21 строка"]);
+    expect(en.usage(1234, 1, "6m")).toBe("1,234 tokens · 1 tool call · 6m");
+    expect(ru.usage(12345, 1, "6 мин")).toBe("Токенов: 12\u00a0345 · инструментов: 1 · 6 мин");
   });
 });

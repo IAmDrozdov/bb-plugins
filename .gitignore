@@ -13,6 +13,7 @@
 !.gitignore
 !/.bb/plugins.json
 !/screenshots.sha256
+!/LICENSE
 !/plugins/*/screenshots/*.png
 !/plugins/*/*.svg
 

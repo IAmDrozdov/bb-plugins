@@ -2,6 +2,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { useStrings } from "./use-strings";
 
 interface FollowTailProps {
   children: ReactNode;
@@ -13,6 +14,7 @@ interface FollowTailProps {
 }
 
 export function FollowTail({ children, version, label, bare = false }: FollowTailProps) {
+  const t = useStrings();
   const box = useRef<HTMLDivElement>(null);
   const [pinned, setPinned] = useState(true);
   const pinnedRef = useRef(true);
@@ -49,7 +51,8 @@ export function FollowTail({ children, version, label, bare = false }: FollowTai
           pinned ? "pointer-events-none translate-y-1 opacity-0" : "opacity-100",
         )}
       >
-        <Icon name="ArrowDown" className="size-3" />К концу
+        <Icon name="ArrowDown" className="size-3" />
+        {t.toEnd}
       </button>
     </div>
   );

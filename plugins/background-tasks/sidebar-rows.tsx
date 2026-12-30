@@ -11,6 +11,7 @@ import type { rpcContract } from "./server";
 import type { RunningTask } from "./shared";
 import { placeAfter, useAnchors, type Anchor } from "./sidebar-dom";
 import { formatElapsed } from "./text";
+import { useStrings } from "./use-strings";
 
 const REFRESH_MS = 30_000;
 const CHUNK = 40;
@@ -52,10 +53,7 @@ const CSS = `
 @media (prefers-reduced-motion: reduce) { .bbt-row { transition: none; transform: none !important; } }
 `;
 
-const KIND = {
-  command: { icon: "Terminal", label: "Фоновая команда" },
-  agent: { icon: "Bot", label: "Фоновый агент" },
-} as const;
+const ICON = { command: "Terminal", agent: "Bot" } as const;
 
 /** Item ids already drawn once: a row that comes back after scrolling does not animate in again. */
 const seen = new Set<string>();
@@ -223,8 +221,8 @@ function TaskRow({ shown, threadId }: { shown: Shown; threadId: string }) {
   const navigate = useBbNavigate();
   const now = useNow();
   const { task } = shown;
-  const kind = KIND[task.kind];
-  const elapsed = task.startedAt === null ? null : formatElapsed(now - task.startedAt);
+  const t = useStrings();
+  const elapsed = task.startedAt === null ? null : formatElapsed(now - task.startedAt, t);
   const open = (event: MouseEvent<HTMLButtonElement>) => {
     const split = event.metaKey || event.ctrlKey;
     requestOpen({ threadId, itemId: task.itemId, title: task.description, split });
@@ -237,12 +235,12 @@ function TaskRow({ shown, threadId }: { shown: Shown; threadId: string }) {
       data-kind={task.kind}
       data-state={shown.state === "shown" ? undefined : shown.state}
       title={task.description}
-      aria-label={`${task.description}, ${kind.label.toLowerCase()}`}
+      aria-label={`${task.description}, ${t.kinds[task.kind]}`}
       tabIndex={shown.state === "leaving" ? -1 : undefined}
       onClick={open}
     >
       <span className="bbt-icon" aria-hidden="true">
-        <Icon name={kind.icon} />
+        <Icon name={ICON[task.kind]} />
       </span>
       <span className="bbt-text">{task.description}</span>
       {elapsed === null ? null : <span className="bbt-time">{elapsed}</span>}
@@ -255,11 +253,12 @@ function TaskRows({ anchor, tasks }: { anchor: Anchor; tasks: readonly RunningTa
     const element = document.createElement("div");
     element.setAttribute("data-background-tasks", anchor.threadId);
     element.setAttribute("role", "group");
-    element.setAttribute("aria-label", "Фоновые задачи треда");
     // The list spaces its children with margins; a folded group must not add one.
     element.style.margin = "0";
     return element;
   });
+  const t = useStrings();
+  useLayoutEffect(() => host.setAttribute("aria-label", t.rows), [host, t]);
   useLayoutEffect(() => placeAfter(host, anchor.row), [host, anchor.row]);
   const shown = useShown(tasks);
   const folded = useFolded(anchor.threadId);
@@ -274,7 +273,7 @@ function TaskRows({ anchor, tasks }: { anchor: Anchor; tasks: readonly RunningTa
       fold.current = null;
     };
   }, [anchor.row, anchor.threadId, anchor.chevron]);
-  useLayoutEffect(() => fold.current?.update(folded), [folded, anchor.row, anchor.chevron]);
+  useLayoutEffect(() => fold.current?.update(folded, t), [folded, t, anchor.row, anchor.chevron]);
   const [fresh] = useState(() => tasks.length > 0 && tasks.every(isNew));
   const style = { "--bbt-indent": `${anchor.padding + LEVEL_PX}px`, "--bbt-line": `${anchor.padding + 8}px` } as CSSProperties;
   return createPortal(

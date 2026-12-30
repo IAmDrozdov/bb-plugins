@@ -3,6 +3,9 @@ import { afterEach, expect, test } from "vitest";
 import { parseReviewers } from "../reviewers";
 import { reviewPrompt } from "../reviews";
 import plugin from "../server";
+import { stringsFor } from "../strings";
+
+const en = stringsFor("en");
 
 const LIST = [
   { provider: "codex", model: "gpt-9", level: "xhigh", name: "GPT-9" },
@@ -52,8 +55,8 @@ test("each chosen model gets a child thread in the chat's folder, in the careful
   expect(await start(GPT, DEMO)).toEqual({ ...result, failed: [] });
   expect(await running()).toEqual({ running: [...result.running].reverse() });
   expect(threads.map(({ args }) => args)).toMatchObject([
-    { parentThreadId: "thr_1", projectId: "proj_1", environment: { type: "reuse", environmentId: "env1" }, providerId: "codex", model: "gpt-9", reasoningLevel: "xhigh", permissionMode: "auto", title: "Ревью: GPT-9" },
-    { providerId: "acp-demo", model: "demo-1", reasoningLevel: "high", permissionMode: "accept-edits", title: "Ревью: demo-1" },
+    { parentThreadId: "thr_1", projectId: "proj_1", environment: { type: "reuse", environmentId: "env1" }, providerId: "codex", model: "gpt-9", reasoningLevel: "xhigh", permissionMode: "auto", title: "Review: GPT-9" },
+    { providerId: "acp-demo", model: "demo-1", reasoningLevel: "high", permissionMode: "accept-edits", title: "Review: demo-1" },
   ]);
 });
 
@@ -90,7 +93,7 @@ test("only the models of the setting can be started", async () => {
 });
 
 test("the prompt names the chat, the reviewer and the others of the round", () => {
-  const [gpt, demo] = parseReviewers(JSON.stringify(LIST));
+  const [gpt, demo] = parseReviewers(JSON.stringify(LIST), en);
   const alone = reviewPrompt("thr_1", gpt!, [gpt!]);
   expect(alone).toContain("bb thread log thr_1");
   expect(alone).toContain("the agent's own folder");
@@ -100,12 +103,12 @@ test("the prompt names the chat, the reviewer and the others of the round", () =
 });
 
 test("the setting: empty is no reviewer, a mistake is said, a double counts once", () => {
-  expect(parseReviewers(undefined)).toEqual([]);
-  expect(parseReviewers(" ")).toEqual([]);
-  expect(parseReviewers(JSON.stringify([LIST[0], LIST[0]]))).toEqual([{ id: GPT, provider: "codex", model: "gpt-9", level: "xhigh", name: "GPT-9" }]);
-  expect(() => parseReviewers("[")).toThrow();
-  expect(() => parseReviewers("{}")).toThrow("нужен список");
-  expect(() => parseReviewers('[{"provider":"codex","model":"gpt-9"}]')).toThrow("запись 1: нет поля level");
-  expect(() => parseReviewers("[null]")).toThrow("нет поля provider");
-  expect(() => parseReviewers(JSON.stringify([{ ...LIST[0], permissionMode: "root" }]))).toThrow("permissionMode");
+  expect(parseReviewers(undefined, en)).toEqual([]);
+  expect(parseReviewers(" ", en)).toEqual([]);
+  expect(parseReviewers(JSON.stringify([LIST[0], LIST[0]]), en)).toEqual([{ id: GPT, provider: "codex", model: "gpt-9", level: "xhigh", name: "GPT-9" }]);
+  expect(() => parseReviewers("[", en)).toThrow();
+  expect(() => parseReviewers("{}", en)).toThrow("must be a JSON list");
+  expect(() => parseReviewers('[{"provider":"codex","model":"gpt-9"}]', en)).toThrow("entry 1: the field “level” is missing");
+  expect(() => parseReviewers("[null]", en)).toThrow("the field “provider” is missing");
+  expect(() => parseReviewers(JSON.stringify([{ ...LIST[0], permissionMode: "root" }]), en)).toThrow("permissionMode");
 });

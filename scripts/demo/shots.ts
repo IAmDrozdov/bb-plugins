@@ -1,6 +1,6 @@
 // Takes every plugin screenshot from the demo bb: node scripts/demo/shots.ts [plugin-id…]
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import type { Page } from "playwright";
@@ -14,7 +14,7 @@ const privateFolder = execFileSync("git", ["-C", root, "config", "--path", "--ge
 const privateWords = readFileSync(join(privateFolder, "words.txt"), "utf8").split("\n").filter(Boolean).map((word) => new RegExp(word, "i"));
 
 const context = await chromium.launchPersistentContext(join(demo, "chrome"), {
-  headless: true, viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, colorScheme: "light", locale: "ru-RU", timezoneId: "UTC",
+  headless: true, viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, colorScheme: "light", locale: "en-GB", timezoneId: "UTC",
   args: ["--use-mock-keychain", "--password-store=basic"],
 });
 const page = context.pages()[0] ?? (await context.newPage());
@@ -46,12 +46,21 @@ async function home() {
 }
 async function thread(title: string) {
   await home();
-  await page.locator(`a[aria-label="Open ${title}"]`).click();
+  await page.locator(`a[aria-label="Open ${title}"], a[aria-label^="Open ${title} ("]`).first().click();
   await settle(3500);
 }
 
 /** The command line of the demo bb. */
 const bb = (...args: string[]) => void execFileSync("bash", ["-c", '. "$0/env.sh"; "${clean[@]}" "$0/bin/bb" "$@"', demo, ...args]);
+
+const all = readdirSync(join(root, "plugins")).filter((id) => existsSync(join(root, "plugins", id, "package.json")));
+/** A plugin of the store is pictured alone, as a stranger gets it: no rows, dots or menu items of the others. */
+const inStore = (id: string) => existsSync(join(root, "plugins", id, "PLUGIN_OVERVIEW.md")) && id !== "reply-forms";
+let enabled = new Set(all);
+function enableOnly(ids: string[]) {
+  for (const id of all) if (ids.includes(id) !== enabled.has(id)) bb("plugin", ids.includes(id) ? "enable" : "disable", id);
+  enabled = new Set(ids);
+}
 
 /** The first run offers repositories it finds, already ticked: untick everything. */
 async function firstRun() {
@@ -68,7 +77,7 @@ async function firstRun() {
 const shots: Record<string, () => Promise<void>> = {
   "start-presets": async () => {
     await home();
-    await page.getByRole("button", { name: "Задача", exact: true }).first().click();
+    await page.getByRole("button", { name: "Task", exact: true }).first().click();
     await settle(2500);
     await page.mouse.move(1270, 790);
     await shoot("start-presets", "home", { x: 0, y: 0, width: 1280, height: 720 });
@@ -82,14 +91,14 @@ const shots: Record<string, () => Promise<void>> = {
     await page.getByRole("button", { name: "Note: acme-web", exact: true }).click();
     await settle(800);
     await page.keyboard.press("ControlOrMeta+A");
-    await page.keyboard.type("Релиз в четверг, до 12:00.\nПеред выкладкой проверить оплату на тестовой карте.\nМакеты: папка «Корзина».");
+    await page.keyboard.type("Release on Thursday, before noon.\nBefore that, try a payment with the test card.\nMockups: the “Cart” folder.");
     await settle();
     await shoot("project-notes", "note", { x: 0, y: 0, width: 760, height: 420 });
   },
   "running-now": async () => {
     await home();
     // A stand-in for tests a thread runs: the card finds it by the thread id in its environment.
-    const id = await page.locator('a[aria-label="Open Тёмная тема в профиле"]').getAttribute("data-sidebar-thread-id");
+    const id = await page.locator('a[aria-label="Open Dark theme in the profile"]').getAttribute("data-sidebar-thread-id");
     const script = join(demo, "work", "unit-tests.js");
     writeFileSync(script, "const end = Date.now() + 60_000; while (Date.now() < end);");
     const tests = spawn(process.execPath, [script], { env: { BB_THREAD_ID: id ?? "" }, stdio: "ignore" });
@@ -107,27 +116,32 @@ const shots: Record<string, () => Promise<void>> = {
   // No program can press a trackpad harder: a right click opens the same menu in the same place.
   "force-click": async () => {
     await home();
-    await page.locator(`a[aria-label="Open Корзина гостя"]`).click({ button: "right", position: { x: 90, y: 14 } });
+    await page.locator(`a[aria-label="Open Guest cart"]`).click({ button: "right", position: { x: 90, y: 14 } });
     await page.getByRole("menu").waitFor();
     await settle(800);
-    await shoot("force-click", "menu", { x: 0, y: 60, width: 420, height: 580 });
+    await shoot("force-click", "menu", { x: 0, y: 0, width: 760, height: 540 });
   },
   "new-subthread": async () => {
     await home();
-    const row = page.locator(`a[aria-label="Open Корзина гостя"]`);
+    const row = page.locator(`a[aria-label="Open Guest cart"]`);
     await row.hover();
-    await settle(800);
-    await shoot("new-subthread", "row", { x: 0, y: 60, width: 320, height: 380 });
-    await page.getByRole("button", { name: "New subthread", exact: true }).nth(2).click();
+    const at = await page.locator("a[data-sidebar-thread-id]").evaluateAll((rows) => rows.findIndex((each) => each.getAttribute("aria-label") === "Open Guest cart"));
+    const button = page.getByRole("button", { name: "New subthread", exact: true }).nth(at);
+    await button.hover();
+    await settle(1200);
+    await shoot("new-subthread", "row", { x: 0, y: 0, width: 640, height: 400 });
+    await button.click();
     await settle(2000);
-    await page.keyboard.type("Проверь, что корзина переживает перезапуск браузера");
+    await page.keyboard.press("Meta+A");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type("Check that the cart survives a browser restart");
     await settle(800);
     await shoot("new-subthread", "dialog");
   },
   "security-watch": async () => {
     await page.setViewportSize({ width: 1280, height: 1000 });
     await page.goto(`${base}/plugins/automations/automations`);
-    await page.getByText("Проверка безопасности", { exact: true }).first().click();
+    await page.getByText("Security check", { exact: true }).first().click();
     await page.getByText("Нужно твоё решение").first().waitFor();
     await settle(2500);
     await shoot("security-watch", "run");
@@ -139,7 +153,7 @@ const shots: Record<string, () => Promise<void>> = {
   },
   "reply-forms": async () => {
     await page.setViewportSize({ width: 1280, height: 1080 });
-    await thread("Корзина гостя");
+    await thread("Guest cart");
     await shoot("reply-forms", "questions");
     await page.setViewportSize({ width: 1280, height: 800 });
   },
@@ -154,25 +168,29 @@ const shots: Record<string, () => Promise<void>> = {
     const windows = [{ label: "Weekly limit", kind: "weekly", usedPercent: 60, resetsAt: new Date(Date.now() + 3 * 24 * 3600_000).toISOString() }];
     await page.route("**/system/usage-limits*", (route) => route.fulfill({ json: { "claude-code": { status: "ok", accountEmail: null, planLabel: null, windows } } }));
     try {
-      await thread("Ускорить поиск");
+      await thread("Faster search");
       await field.click();
-      await page.keyboard.type("Сравни с прошлым замером");
+      await page.keyboard.press("Meta+A");
+      await page.keyboard.press("Backspace");
+      await page.keyboard.type("Compare it with the last benchmark");
       await page.locator(".composer-ai [data-level]:visible").waitFor();
       await page.locator(".composer-ai > button:visible").click();
-      await page.locator(".composer-ai-models:visible").click();
+      await page.locator(".composer-ai-models:visible").waitFor();
       await page.mouse.move(1270, 790);
       await settle(700);
       await shoot("small-input", "one-line");
       await page.keyboard.press("Escape");
-      await page.keyboard.press("Escape");
+      // A draft left behind changes the name of the thread's row.
+      await field.click();
       await page.keyboard.press("Meta+A");
       await page.keyboard.press("Backspace");
+      await settle();
     } finally {
       bb("plugin", "config", "small-input", "set", "oneLine", "false");
       bb("plugin", "config", "small-input", "set", "reviewers", "");
       await page.unroute("**/system/usage-limits*");
     }
-    await thread("Отчёт по заказам");
+    await thread("Orders report");
     const part = async (text: string[]) => {
       for (const [index, line] of text.entries()) {
         if (index > 0) await page.keyboard.press("Shift+Enter");
@@ -185,8 +203,8 @@ const shots: Record<string, () => Promise<void>> = {
       return `<img width="${clip.width}" src="data:image/png;base64,${(await page.screenshot({ clip, animations: "disabled" })).toString("base64")}">`;
     };
     await field.click();
-    const one = await part(["Добавь в отчёт возвраты"]);
-    const three = await part([" и скидки.", "Итог по дням,", "а в конце сумма за неделю."]);
+    const one = await part(["Add refunds to the report"]);
+    const three = await part([" and discounts.", "A total for each day,", "and the sum of the week at the end."]);
     await page.keyboard.press("Meta+A");
     await page.keyboard.press("Backspace");
     await settle(700);
@@ -196,34 +214,41 @@ const shots: Record<string, () => Promise<void>> = {
     await shoot("small-input", "lines", { x: 0, y: 0, width: all.width, height: all.height });
   },
   "codex-limits": async () => {
-    await thread("Фильтр по цене");
-    const box = (await page.locator("[data-codex-limit-note]:visible").first().boundingBox())!;
-    await shoot("codex-limits", "note", { x: box.x - 8, y: box.y - 5, width: box.width + 16, height: box.height + 13 });
+    await page.setViewportSize({ width: 1280, height: 640 });
+    await thread("Price filter");
+    await page.locator("[data-codex-limit-note]:visible").first().waitFor();
+    await page.mouse.move(1270, 10);
+    await shoot("codex-limits", "note");
+    await page.setViewportSize({ width: 1280, height: 800 });
   },
   "mcp-sign-in": async () => {
-    await thread("Ускорить поиск");
+    await thread("Faster search");
     await shoot("mcp-sign-in", "button");
   },
   "background-tasks": async () => {
     await page.setViewportSize({ width: 1600, height: 900 });
-    await thread("Ускорить поиск");
-    await page.locator('[data-bb-plugin="thread-list"]').getByText("Замер поиска, 20 прогонов").first().click();
+    await thread("Faster search");
+    await page.locator('[data-bb-plugin="thread-list"]').getByText("Search benchmark, 20 runs").first().click();
     await settle(4000);
+    // The tab is narrower than 760 px here, so the diagram starts folded.
+    await page.getByRole("button", { name: /Command diagram/ }).click();
+    await page.mouse.move(1590, 890);
+    await settle(1200);
     await shoot("background-tasks", "task");
     await page.setViewportSize({ width: 1280, height: 800 });
   },
   "deep-progress": async () => {
     await home();
-    await page.locator('a[aria-label="Open Импорт рецептов из PDF"]').click({ button: "right" });
+    await page.locator('a[aria-label="Open Import recipes from PDF"]').click({ button: "right" });
     await page.getByRole("menuitem", { name: /Deep Progress/ }).click();
-    await page.locator(".dp-toggle").filter({ hasText: "Разобрать таблицы" }).click();
+    await page.locator(".dp-toggle").filter({ hasText: "Parse the tables" }).click();
     await page.mouse.move(1270, 790);
     await settle();
     await shoot("deep-progress", "tree");
-    await page.getByRole("button", { name: "Готовность", exact:true }).click();
-    const child = await page.locator('select[aria-label="Тред для разбора"] option', { hasText: "Разобрать таблицы" }).getAttribute("value");
-    await page.getByLabel("Тред для разбора").selectOption(child!);
-    await page.getByText("После проверки были правки").waitFor();
+    await page.getByRole("button", { name: "Readiness", exact: true }).click();
+    const child = await page.locator('select[aria-label="Thread to review"] option', { hasText: "Parse the tables" }).getAttribute("value");
+    await page.getByLabel("Thread to review").selectOption(child!);
+    await page.getByText("Edited after this check").waitFor();
     await page.mouse.move(1270, 790);
     await settle();
     // The end of the tab: the request's last points, the agent's plan, the log facts and the forecast.
@@ -234,7 +259,7 @@ const shots: Record<string, () => Promise<void>> = {
   },
   "thread-usage": async () => {
     await home();
-    await page.locator(`a[aria-label="Open Ускорить поиск"]`).click({ button: "right" });
+    await page.locator(`a[aria-label="Open Faster search"]`).click({ button: "right" });
     await page.getByRole("menuitem", { name: /Thread usage/ }).click();
     await settle(5000);
     await shoot("thread-usage", "timeline");
@@ -243,7 +268,7 @@ const shots: Record<string, () => Promise<void>> = {
   "inline-vis-wide": async () => {
     const size = { width: 1040, height: 620 };
     await page.setViewportSize(size);
-    await thread("Отчёт по заказам");
+    await thread("Orders report");
     const box = (await page.locator("iframe").first().boundingBox())!;
     const before = await frame("inline-vis-wide/expand");
     await page.getByRole("button", { name: "Expand HTML preview" }).click();
@@ -264,9 +289,9 @@ const shots: Record<string, () => Promise<void>> = {
       .screen{position:relative}.screen img{display:block;width:100%}
       .screen span{position:absolute;box-sizing:border-box;border:4px solid #0a84ff;border-radius:10px}
       .arrow{font-size:46px;color:#0a84ff;margin-top:70px}</style>
-      ${bbWindow(before, `left:${part(box.x - 8, size.width)};top:${part(box.y - 6, size.height)};width:${part(box.width + 16, size.width)};height:${part(box.height + 12, size.height)}`, "Превью в ответе", "Узкая колонка чата, рядом сайдбар и поле ввода")}
+      ${bbWindow(before, `left:${part(box.x - 8, size.width)};top:${part(box.y - 6, size.height)};width:${part(box.width + 16, size.width)};height:${part(box.height + 12, size.height)}`, "Preview in the reply", "A narrow column beside the sidebar and the field")}
       <div class="arrow">→</div>
-      ${bbWindow(after, "inset:0;border-radius:0 0 12px 12px", "Нажал Expand", "Превью заняло всё окно bb, сайдбар и чат скрыты")}`);
+      ${bbWindow(after, "inset:0;border-radius:0 0 12px 12px", "After Expand", "The preview fills the whole bb window")}`);
     await settle(500);
     await shoot("inline-vis-wide", "expand");
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -277,8 +302,8 @@ const shots: Record<string, () => Promise<void>> = {
     await page.getByRole("link", { name: /Dashboard/ }).or(page.getByRole("button", { name: /Dashboard/ })).first().click();
     await settle(3000);
     const field = page.getByPlaceholder(/задач/i).or(page.getByRole("textbox", { name: "Новая задача" })).first();
-    if (!(await page.getByText("Выкатить корзину гостя").count()))
-      for (const todo of ["Выкатить корзину гостя", "Ответить на ревью по лимитам", "Созвон с дизайнером в 15:00"]) {
+    if (!(await page.getByText("Release the guest cart").count()))
+      for (const todo of ["Release the guest cart", "Answer the review on limits", "Call with the designer at 15:00"]) {
         await field.fill(todo);
         await field.press("Enter");
         await settle(600);
@@ -290,7 +315,7 @@ const shots: Record<string, () => Promise<void>> = {
     await fold("Токены и лимиты");
     await fold("Система");
     await settle();
-    await page.getByText("Выкатить корзину гостя").hover();
+    await page.getByText("Release the guest cart").hover();
     await page.mouse.wheel(0, -3000);
     await settle();
     await shoot("today", "dashboard", { x: 0, y: 0, width: 1280, height: 1020 });
@@ -300,7 +325,13 @@ const shots: Record<string, () => Promise<void>> = {
 const wanted = process.argv.slice(2);
 try {
   await firstRun();
-  for (const [plugin, take] of Object.entries(shots)) if (wanted.length === 0 || wanted.includes(plugin)) await take();
+  const chosen = Object.entries(shots).filter(([plugin]) => wanted.length === 0 || wanted.includes(plugin));
+  for (const [plugin, take] of chosen.sort(([a], [b]) => Number(inStore(a)) - Number(inStore(b)))) {
+    // running-now offers to free the computer when it sees a game: that is about the real one, so it stays off elsewhere.
+    enableOnly(inStore(plugin) ? [plugin] : all.filter((id) => id !== "running-now" || id === plugin));
+    await take();
+  }
 } finally {
+  enableOnly(all);
   await context.close();
 }

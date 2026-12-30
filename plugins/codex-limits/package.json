@@ -2,16 +2,16 @@
   "name": "bb-plugin-codex-limits",
   "version": "0.1.0",
   "type": "module",
-  "keywords": [
-    "bb-plugin"
-  ],
+  "license": "MIT",
+  "keywords": ["bb-plugin", "codex", "rate-limit", "quota", "resume", "retry"],
   "engines": {
     "bb": ">=0.52",
     "bbPluginSdk": ">=0.6.255"
   },
+  "bbMarketplace": {"category": "token-usage-and-limits", "secondaryCategories": ["agents-and-providers"], "screenshots": ["./screenshots/note.png"]},
   "bb": {
     "name": "Codex Limits",
-    "description": "When a Codex plan limit runs out, the chat says until when, and the thread goes on by itself after the reset.",
+    "description": "See when a used-up Codex limit opens again, and let the thread go on by itself after the reset.",
     "branding": {
       "icon": "Clock"
     },

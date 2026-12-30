@@ -1,4 +1,4 @@
-import type { Check, Evidence, Request as Asked } from "./schema";
+import type { Check, CheckLabel, Evidence, Notice, Request as Asked } from "./schema";
 import { excerpt, type Event, type Form, type Threads } from "./progress";
 import { formTitles } from "./questions";
 import { parse, program, readOnly, reads, setup } from "./shell";
@@ -7,8 +7,8 @@ import { isTask, turnSender, type Request, type RequestReader } from "./requests
 type Item = Extract<Event, { type: "item/completed" }>["data"]["item"];
 type Command = Extract<Item, { type: "commandExecution" }>;
 type Kind = "test" | "types" | "lint" | "build" | "script";
-type Known = { name: string; kind: Kind; part: boolean };
-export type Result = Pick<Check, "name" | "result" | "basis" | "code" | "passed" | "failed" | "part" | "piped"> & {
+type Known = { name: string; label?: CheckLabel; kind: Kind; part: boolean };
+export type Result = Pick<Check, "name" | "label" | "result" | "basis" | "code" | "passed" | "failed" | "part" | "piped"> & {
   /** Commands after the check in the same line that may change files. */
   rest: boolean;
 };
@@ -63,26 +63,26 @@ function recognize(input: string[]): Known | null {
     if (script === "t") script = "test";
     const extra = more.indexOf("--") >= 0 ? more.slice(more.indexOf("--") + 1) : name === "npm" ? [] : more;
     if (flag(more, "--if-present") || flag(extra, "--watch", "--watchAll", "--listTests", "--collect-only", "--co")) return null;
-    const label = (title: string) => title + " · " + name + (args[0] === "run" || args[0] === "run-script" ? " run " : " ") + script;
+    const command = name + (args[0] === "run" || args[0] === "run-script" ? " run " : " ") + script;
     if (/^test(?::[\w:-]+)?$/.test(script))
-      return { name: label("Тесты"), kind: "test", part: plain(extra).length > 0 || flag(extra, "-t", "-k", "--testNamePattern") };
-    if (/^(?:typecheck|type-check|types|check-types|tsc)(?::[\w-]+)?$/.test(script)) return { name: label("Проверка типов"), kind: "types", part: false };
-    if (/^lint(?::[\w-]+)?$/.test(script)) return flag(extra, "--fix") ? null : { name: label("Линтер"), kind: "lint", part: false };
-    if (/^build(?::[\w-]+)?$/.test(script)) return { name: label("Сборка"), kind: "build", part: false };
-    if (/^(?:check|verify|ci|validate)(?::[\w-]+)?$/.test(script)) return { name: label("Сценарий"), kind: "script", part: false };
+      return { name: command, label: "tests", kind: "test", part: plain(extra).length > 0 || flag(extra, "-t", "-k", "--testNamePattern") };
+    if (/^(?:typecheck|type-check|types|check-types|tsc)(?::[\w-]+)?$/.test(script)) return { name: command, label: "types", kind: "types", part: false };
+    if (/^lint(?::[\w-]+)?$/.test(script)) return flag(extra, "--fix") ? null : { name: command, label: "lint", kind: "lint", part: false };
+    if (/^build(?::[\w-]+)?$/.test(script)) return { name: command, label: "build", kind: "build", part: false };
+    if (/^(?:check|verify|ci|validate)(?::[\w-]+)?$/.test(script)) return { name: command, label: "scenario", kind: "script", part: false };
     return null;
   }
   if (name === "tsc") {
     if (flag(args, "--init", "--showConfig", "--watch", "-w", "--listFilesOnly", "-v")) return null;
-    return { name: "Проверка типов · tsc", kind: "types", part: false };
+    return { name: "tsc", label: "types", kind: "types", part: false };
   }
-  if (name === "mypy" || name === "pyright") return { name: "Проверка типов · " + name, kind: "types", part: false };
+  if (name === "mypy" || name === "pyright") return { name, label: "types", kind: "types", part: false };
   if (name === "eslint" || name === "flake8" || name === "pylint" || name === "stylelint") {
-    return flag(args, "--fix", "--fix-dry-run") ? null : { name: "Линтер · " + name, kind: "lint", part: false };
+    return flag(args, "--fix", "--fix-dry-run") ? null : { name, label: "lint", kind: "lint", part: false };
   }
   if (name === "ruff" && (args[0] === "check" || args[0] === undefined))
-    return flag(args, "--fix") ? null : { name: "Линтер · ruff", kind: "lint", part: false };
-  if (name === "golangci-lint" && args[0] === "run") return { name: "Линтер · golangci-lint", kind: "lint", part: false };
+    return flag(args, "--fix") ? null : { name: "ruff", label: "lint", kind: "lint", part: false };
+  if (name === "golangci-lint" && args[0] === "run") return { name: "golangci-lint", label: "lint", kind: "lint", part: false };
   if (name === "cargo") {
     const sub = args[0];
     if (sub === "test" || sub === "nextest") {
@@ -90,8 +90,8 @@ function recognize(input: string[]): Known | null {
       const filter = args.slice(1).filter((a, i, all) => !a.startsWith("-") && !/^-/.test(all[i - 1] ?? "") && a !== "run");
       return { name: "cargo test", kind: "test", part: filter.length > 0 };
     }
-    if (sub === "clippy") return { name: "Линтер · cargo clippy", kind: "lint", part: false };
-    if (sub === "build" || sub === "check") return { name: "Сборка · cargo " + sub, kind: "build", part: false };
+    if (sub === "clippy") return { name: "cargo clippy", label: "lint", kind: "lint", part: false };
+    if (sub === "build" || sub === "check") return { name: "cargo " + sub, label: "build", kind: "build", part: false };
     return null;
   }
   if (name === "go") {
@@ -103,19 +103,19 @@ function recognize(input: string[]): Known | null {
       const packages = args.slice(1).filter((a, i, all) => !a.startsWith("-") && !/^-(?:run|count|timeout|p|parallel|tags)$/.test(all[i - 1] ?? ""));
       return { name: "go test", kind: "test", part: run >= 0 || packages.some((p) => p !== "./...") };
     }
-    if (sub === "vet") return { name: "Линтер · go vet", kind: "lint", part: false };
-    if (sub === "build") return { name: "Сборка · go build", kind: "build", part: false };
+    if (sub === "vet") return { name: "go vet", label: "lint", kind: "lint", part: false };
+    if (sub === "build") return { name: "go build", label: "build", kind: "build", part: false };
     return null;
   }
   if ((name === "make" || name === "just") && /^(?:test|tests|check|lint|build|typecheck|ci|verify)$/.test(args[0] ?? ""))
     return { name: name + " " + args[0], kind: args[0] === "build" ? "build" : args[0] === "lint" ? "lint" : "script", part: false };
-  if (name === "bb" && args[0] === "plugin" && args[1] === "build") return { name: "Сборка · bb plugin build", kind: "build", part: false };
+  if (name === "bb" && args[0] === "plugin" && args[1] === "build") return { name: "bb plugin build", label: "build", kind: "build", part: false };
   if (["deno", "swift", "dotnet"].includes(name) && args[0] === "test") return { name: name + " test", kind: "test", part: false };
   if ((name === "mvn" || /gradlew?$/.test(name)) && /^(?:test|check|verify)$/.test(args[0] ?? ""))
     return { name: base + " " + args[0], kind: "test", part: false };
   if (name === "rspec" || name === "phpunit" || name === "tox" || name === "nox") return { name, kind: "test", part: plain(args).length > 0 };
   if (/[/]/.test(name) && /^(?:test|tests|check|checks|ci|verify|lint|typecheck|validate)(?:[-_][\w-]+)?(?:\.(?:sh|bash|zsh|py|js|mjs|ts))?$/.test(base))
-    return { name: "Скрипт · " + base, kind: "script", part: false };
+    return { name: base, label: "script", kind: "script", part: false };
   return null;
 }
 
@@ -209,6 +209,7 @@ export function checkResults(item: Command): Result[] {
     else if (counts?.ok && counts.failed === 0) [result, basis] = ["ok", "output"];
     results.push({
       name: known.name,
+      label: known.label ?? "",
       result,
       basis,
       code: basis === "exit" ? code : null,
@@ -256,7 +257,7 @@ export function fold(state: State, events: Event[]) {
           seq: e.seq,
           at: e.createdAt,
           nested,
-          file: excerpt(path.split(/[\\/]/).pop() || "Файл", 100),
+          file: excerpt(path.split(/[\\/]/).pop() ?? "", 100),
           kind: change.kind,
           failed: item.status !== "completed",
         });
@@ -301,12 +302,12 @@ export async function findForm(threads: Threads, threadId: string, seq: number, 
   return openForm(said, requests, seq);
 }
 
-function noticeLabel(requests: Request[], turn: string | null) {
+function noticeOf(requests: Request[], turn: string | null): Notice {
   const mine = requests.filter((r) => r.turn === turn);
-  if (mine.some((r) => r.kind.startsWith("child-"))) return "отчёта дочерней ветки";
-  if (mine.some((r) => r.kind === "tool-result-delivered")) return "результата фоновой задачи";
-  if (mine.some((r) => r.by === "thread")) return "сообщения другого треда";
-  return "служебного сообщения";
+  if (mine.some((r) => r.kind.startsWith("child-"))) return "child";
+  if (mine.some((r) => r.kind === "tool-result-delivered")) return "background";
+  if (mine.some((r) => r.by === "thread")) return "thread";
+  return "service";
 }
 
 const TEXT = 6000;
@@ -424,7 +425,7 @@ export function evidenceReader(log: RequestReader) {
       requests,
       scanned: { count: list.length, complete },
       reply: said
-        ? { text: said.text, seq: said.seq, at: said.at, after, notice: after === "notice" ? noticeLabel(list, said.turn) : "" }
+        ? { text: said.text, seq: said.seq, at: said.at, after, notice: after === "notice" ? noticeOf(list, said.turn) : "" }
         : null,
       questions,
       edits,

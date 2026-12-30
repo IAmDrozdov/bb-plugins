@@ -10,10 +10,12 @@ import { emptyOutput, wantMode, type OutputRead } from "./flow-model";
 import { FlowView, useFlowPicks } from "./flow-view";
 import { FollowTail } from "./follow-tail";
 import { AnimatedHeight, useNow } from "./motion";
-import { TASK_TAB, tabTitle } from "./open-request";
+import { tabTitle, taskTab } from "./open-request";
 import type { rpcContract } from "./server";
 import type { FileFact, FileWant, Flow, OutputCursor, RunningTask, TaskDetail, View } from "./shared";
-import { appendOutput, cleanTerminalText, EMPTY_OUTPUT, formatCount, formatDuration, formatElapsed, mergeSteps, mergeTexts, withoutTrailer, type OutputBuffer, type ShownStep, type ShownText } from "./text";
+import type { Strings } from "./strings";
+import { appendOutput, cleanTerminalText, EMPTY_OUTPUT, formatDuration, formatElapsed, mergeSteps, mergeTexts, withoutTrailer, type OutputBuffer, type ShownStep, type ShownText } from "./text";
+import { useStrings } from "./use-strings";
 
 const POLL_MS = 1000;
 const SLOW_POLL_MS = 3000;
@@ -243,23 +245,16 @@ function useFlow(threadId: string, itemId: string, command: string | null, curre
   return answer;
 }
 
-const STATE_LABEL: Record<TaskDetail["state"], string> = {
-  running: "Выполняется",
-  completed: "Завершена",
-  failed: "Ошибка",
-  stopped: "Остановлена",
-  unknown: "Завершается",
-};
-
 function StatusLine({ task }: { task: TaskDetail }) {
+  const t = useStrings();
   const now = useNow();
   const running = task.state === "running";
   const failed = task.state === "failed" || (task.exitCode !== null && task.exitCode !== 0);
-  const parts: string[] = [STATE_LABEL[task.state]];
-  if (task.exitCode !== null) parts.push(`код ${task.exitCode}`);
+  const parts: string[] = [t.states[task.state]];
+  if (task.exitCode !== null) parts.push(t.exitCode(task.exitCode));
   if (task.startedAt !== null) {
-    if (running) parts.push(formatElapsed(now - task.startedAt));
-    else if (task.endedAt !== null) parts.push(formatDuration(task.endedAt - task.startedAt));
+    if (running) parts.push(formatElapsed(now - task.startedAt, t));
+    else if (task.endedAt !== null) parts.push(formatDuration(task.endedAt - task.startedAt, t));
   }
   return (
     <span className={cn("inline-flex items-center gap-1.5 text-xs", failed ? "text-destructive" : "text-muted-foreground")} role="status">
@@ -278,6 +273,7 @@ function StatusLine({ task }: { task: TaskDetail }) {
 const STOP_SETTLE_MS = 10_000;
 
 function StopButton({ threadId, task }: { threadId: string; task: TaskDetail }) {
+  const t = useStrings();
   const rpc = useRpc<typeof rpcContract>();
   const [open, setOpen] = useState(false);
   const [stoppedAt, setStoppedAt] = useState<number | null>(null);
@@ -285,7 +281,6 @@ function StopButton({ threadId, task }: { threadId: string; task: TaskDetail }) 
   // A task that keeps running after a stop gets its button back, so the stop can be tried again.
   const stopping = stoppedAt !== null && now - stoppedAt < STOP_SETTLE_MS;
   if (task.state !== "running" || !task.stoppable) return null;
-  const what = task.kind === "command" ? "фоновую команду" : "фонового агента";
   const stop = async () => {
     setStoppedAt(Date.now());
     try {
@@ -302,22 +297,22 @@ function StopButton({ threadId, task }: { threadId: string; task: TaskDetail }) 
     <Dialog open={open} onOpenChange={setOpen}>
       <Button type="button" variant="outline" size="sm" disabled={stopping} onClick={() => setOpen(true)}>
         <Icon name="Square" />
-        {stopping ? "Останавливаю…" : "Остановить"}
+        {stopping ? t.stopping : t.stop}
       </Button>
       <DialogContent hideCloseButton className="max-w-sm">
         <DialogHeader>
-          <DialogTitle>Остановить {what}?</DialogTitle>
+          <DialogTitle>{t.stopQuestion[task.kind]}</DialogTitle>
           <DialogDescription className="line-clamp-3 break-words">{task.description}</DialogDescription>
         </DialogHeader>
-        <p className="text-sm text-muted-foreground">Тред и его остальные задачи продолжат работу.</p>
+        <p className="text-sm text-muted-foreground">{t.stopNote}</p>
         <DialogFooter className="gap-2">
           <DialogClose asChild>
             <Button type="button" variant="ghost">
-              Отмена
+              {t.cancel}
             </Button>
           </DialogClose>
           <Button type="button" variant="destructive" disabled={stopping} onClick={() => void stop()}>
-            Остановить
+            {t.stop}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -327,6 +322,7 @@ function StopButton({ threadId, task }: { threadId: string; task: TaskDetail }) 
 
 /** A block of long text that shows its start and unfolds on request, with the height animated. */
 function Foldable({ label, text, mono }: { label: string; text: string; mono?: boolean }) {
+  const t = useStrings();
   const [open, setOpen] = useState(false);
   const inner = useRef<HTMLPreElement>(null);
   const [overflows, setOverflows] = useState(false);
@@ -346,7 +342,7 @@ function Foldable({ label, text, mono }: { label: string; text: string; mono?: b
         <h3 className="text-xs font-medium text-muted-foreground">{label}</h3>
         {overflows ? (
           <button type="button" className="cursor-pointer rounded text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" onClick={() => setOpen((value) => !value)}>
-            {open ? "Свернуть" : "Показать всё"}
+            {open ? t.collapse : t.showAll}
           </button>
         ) : null}
       </div>
@@ -360,12 +356,13 @@ function Foldable({ label, text, mono }: { label: string; text: string; mono?: b
 }
 
 function CommandOutput({ state }: { state: State }) {
+  const t = useStrings();
   const text = useMemo(() => cleanTerminalText(state.output.text), [state.output.text]);
   return (
-    <FollowTail version={state.output.revision} label="Вывод команды">
-      {state.output.trimmed ? <p className="px-3 pt-2 text-xs text-muted-foreground">Показан конец вывода.</p> : null}
+    <FollowTail version={state.output.revision} label={t.commandOutput}>
+      {state.output.trimmed ? <p className="px-3 pt-2 text-xs text-muted-foreground">{t.outputEndShown}</p> : null}
       {text === "" ? (
-        <p className="px-3 py-2 text-xs text-muted-foreground">{emptyOutput(state.read, state.task?.state === "running")}</p>
+        <p className="px-3 py-2 text-xs text-muted-foreground">{emptyOutput(state.read, state.task?.state === "running", t)}</p>
       ) : (
         <pre className="whitespace-pre-wrap break-words px-3 py-2 font-mono text-xs leading-5 text-foreground">{text}</pre>
       )}
@@ -375,12 +372,12 @@ function CommandOutput({ state }: { state: State }) {
 
 const TOOL_ICON = { running: "Loader", ok: "Check", error: "X" } as const;
 
-function StepItem({ step, ended }: { step: ShownStep; ended: boolean }) {
+function StepItem({ step, ended, t }: { step: ShownStep; ended: boolean; t: Strings }) {
   if (step.kind === "tool") {
     const status = step.status === "running" && ended ? null : step.status;
     return (
       <li className="flex min-w-0 items-start gap-2 text-xs leading-5">
-        <span className={cn("mt-0.5 inline-flex size-4 shrink-0 items-center justify-center", status === "error" ? "text-destructive" : "text-muted-foreground")} aria-label={status === "error" ? "ошибка" : status === "ok" ? "готово" : status === "running" ? "выполняется" : undefined}>
+        <span className={cn("mt-0.5 inline-flex size-4 shrink-0 items-center justify-center", status === "error" ? "text-destructive" : "text-muted-foreground")} aria-label={status === null ? undefined : t.toolStatus[status]}>
           {status === null ? null : <Icon name={TOOL_ICON[status]} className={cn("size-3.5", status === "running" && "animate-spin motion-reduce:animate-none")} />}
         </span>
         <span className="shrink-0 font-mono text-muted-foreground">{step.tool}</span>
@@ -391,7 +388,7 @@ function StepItem({ step, ended }: { step: ShownStep; ended: boolean }) {
   if (step.kind === "report") {
     return (
       <li className="rounded-lg border border-border bg-background px-3 py-2">
-        <h4 className="mb-1 text-xs font-medium text-muted-foreground">Отчёт</h4>
+        <h4 className="mb-1 text-xs font-medium text-muted-foreground">{t.report}</h4>
         <p className="whitespace-pre-wrap break-words text-sm leading-6">{step.text}</p>
       </li>
     );
@@ -400,16 +397,17 @@ function StepItem({ step, ended }: { step: ShownStep; ended: boolean }) {
 }
 
 function AgentProgress({ state }: { state: State }) {
+  const t = useStrings();
   const ended = isEnded(state.task);
   return (
-    <FollowTail version={state.nextKey * 3 + state.steps.filter((step) => step.kind === "tool" && step.status !== "running").length} label="Ход работы агента">
-      {state.output.trimmed ? <p className="px-3 pt-2 text-xs text-muted-foreground">Показаны последние шаги.</p> : null}
+    <FollowTail version={state.nextKey * 3 + state.steps.filter((step) => step.kind === "tool" && step.status !== "running").length} label={t.agentProgress}>
+      {state.output.trimmed ? <p className="px-3 pt-2 text-xs text-muted-foreground">{t.lastSteps}</p> : null}
       {state.steps.length === 0 ? (
-        <p className="px-3 py-2 text-xs text-muted-foreground">{state.read === "found" ? "Агент ещё ничего не сделал." : "Журнал агента ещё не появился."}</p>
+        <p className="px-3 py-2 text-xs text-muted-foreground">{state.read === "found" ? t.noSteps : t.noTranscript}</p>
       ) : (
         <ol className="flex flex-col gap-2 px-3 py-2">
           {state.steps.map((step) => (
-            <StepItem key={step.key} step={step} ended={ended} />
+            <StepItem key={step.key} step={step} ended={ended} t={t} />
           ))}
         </ol>
       )}
@@ -418,6 +416,7 @@ function AgentProgress({ state }: { state: State }) {
 }
 
 function TaskView({ threadId, itemId }: TaskParams) {
+  const t = useStrings();
   const [open, setOpen] = useState<Open | null>(null);
   const { state, retry } = useTaskView(threadId, itemId, open);
   const { task } = state;
@@ -441,13 +440,13 @@ function TaskView({ threadId, itemId }: TaskParams) {
   // The box keeps its last message while it folds away.
   const [shownMessage, setShownMessage] = useState(message);
   if (message !== null && message !== shownMessage) setShownMessage(message);
-  if (!state.loaded) return <p className="p-4 text-sm text-muted-foreground">Загружаю…</p>;
+  if (!state.loaded) return <p className="p-4 text-sm text-muted-foreground">{t.loading}</p>;
   if (task === null) {
     return (
       <div className="flex flex-col gap-3 p-4 text-sm">
-        <p className="text-muted-foreground">{state.error ?? "Задача не найдена: её нет среди работающих и в событиях треда."}</p>
+        <p className="text-muted-foreground">{state.error ?? t.notFound}</p>
         <Button type="button" variant="outline" size="sm" className="self-start" onClick={retry}>
-          Повторить
+          {t.retry}
         </Button>
       </div>
     );
@@ -471,8 +470,8 @@ function TaskView({ threadId, itemId }: TaskParams) {
           <StopButton threadId={threadId} task={task} />
         </div>
       </header>
-      {task.kind === "command" && answer !== undefined && flow === null && task.command !== null ? <Foldable label="Команда" text={task.command} mono /> : null}
-      {task.kind === "agent" && state.prompt !== null ? <Foldable label="Задание" text={state.prompt} /> : null}
+      {task.kind === "command" && answer !== undefined && flow === null && task.command !== null ? <Foldable label={t.command} text={task.command} mono /> : null}
+      {task.kind === "agent" && state.prompt !== null ? <Foldable label={t.prompt} text={state.prompt} /> : null}
       {/* The live region stays outside the collapsing box, so the message is announced when it appears. */}
       <p className="sr-only" role="alert">
         {message ?? ""}
@@ -482,7 +481,7 @@ function TaskView({ threadId, itemId }: TaskParams) {
           <span className="min-w-0 break-words">{shownMessage}</span>
           {state.error !== null ? (
             <button type="button" className="shrink-0 cursor-pointer text-foreground underline-offset-2 hover:underline" onClick={retry}>
-              Повторить
+              {t.retry}
             </button>
           ) : null}
         </div>
@@ -490,7 +489,7 @@ function TaskView({ threadId, itemId }: TaskParams) {
       {task.kind === "agent" ? (
         <AgentProgress state={state} />
       ) : answer === undefined ? (
-        <p className="flex-1 text-xs text-muted-foreground">Разбираю команду…</p>
+        <p className="flex-1 text-xs text-muted-foreground">{t.readingCommand}</p>
       ) : flow === null || view === null ? (
         <CommandOutput state={state} />
       ) : (
@@ -514,9 +513,7 @@ function TaskView({ threadId, itemId }: TaskParams) {
       <AnimatedHeight collapsed={usage === null && summaryLine === null} className="-mt-3 shrink-0">
         <div className="flex flex-col gap-2 pt-3 text-xs text-muted-foreground">
           {usage !== null ? (
-            <p>
-              Токенов: {formatCount(usage.totalTokens)} · инструментов: {formatCount(usage.toolUses)} · {formatDuration(usage.durationMs)}
-            </p>
+            <p>{t.usage(usage.totalTokens, usage.toolUses, formatDuration(usage.durationMs, t))}</p>
           ) : null}
           {summaryLine !== null ? <p className="break-words">{summaryLine}</p> : null}
         </div>
@@ -527,6 +524,7 @@ function TaskView({ threadId, itemId }: TaskParams) {
 
 /** Opened without a task: the thread's running tasks to pick from. */
 function TaskPicker({ threadId }: { threadId: string }) {
+  const t = useStrings();
   const rpc = useRpc<typeof rpcContract>();
   const panel = experimental_useAppPanel();
   const [tasks, setTasks] = useState<RunningTask[] | null>(null);
@@ -542,8 +540,8 @@ function TaskPicker({ threadId }: { threadId: string }) {
     };
   }, [rpc, threadId]);
   if (error !== null) return <p className="p-4 text-sm text-destructive">{error}</p>;
-  if (tasks === null) return <p className="p-4 text-sm text-muted-foreground">Загружаю…</p>;
-  if (tasks.length === 0) return <p className="p-4 text-sm text-muted-foreground">Сейчас у треда нет фоновых команд и агентов.</p>;
+  if (tasks === null) return <p className="p-4 text-sm text-muted-foreground">{t.loading}</p>;
+  if (tasks.length === 0) return <p className="p-4 text-sm text-muted-foreground">{t.noTasks}</p>;
   return (
     <ul className="flex flex-col gap-1 p-3">
       {tasks.map((task) => (
@@ -551,7 +549,7 @@ function TaskPicker({ threadId }: { threadId: string }) {
           <button
             type="button"
             className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            onClick={() => panel.openTab({ tab: TASK_TAB, params: { threadId, itemId: task.itemId }, title: tabTitle(task.description) })}
+            onClick={() => panel.openTab({ tab: taskTab(t.language), params: { threadId, itemId: task.itemId }, title: tabTitle(task.description) })}
           >
             <Icon name={task.kind === "command" ? "Terminal" : "Bot"} className="size-4 shrink-0 text-muted-foreground" />
             <span className="min-w-0 flex-1 truncate">{task.description}</span>

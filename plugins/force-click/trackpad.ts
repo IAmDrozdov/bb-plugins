@@ -14,11 +14,19 @@ const BUILD_TIMEOUT_MS = 120_000;
 /** What only the user can fix; bb shows the text and stops trying again until the next load. */
 const needsUser = (message: string) => Object.assign(new Error(message), { name: "NeedsConfigurationError" });
 
+/** Before the first build only: a trackpad may connect after bb starts. When macOS does not tell, the helper is tried. */
+export async function requireForceTouch(list: () => Promise<{ stdout: string }> = () => run("/usr/sbin/ioreg", ["-r", "-c", "AppleMultitouchDevice", "-d", "1"])): Promise<void> {
+  const devices = await list().then(({ stdout }) => stdout, () => null);
+  if (devices !== null && !/"ForceSupported" = Yes/.test(devices))
+    throw needsUser("This Mac has no Force Touch trackpad. Connect one and run `bb plugin reload force-click`, or turn the plugin off: `bb plugin disable force-click`.");
+}
+
 /** Null when the signal stopped it: bb waits only seconds for a plugin to end, a build can take longer. */
-export async function buildHelper(folder: string, signal: AbortSignal, source = HELPER_SOURCE): Promise<string | null> {
+export async function buildHelper(folder: string, signal: AbortSignal, source = HELPER_SOURCE, check: () => Promise<void> = requireForceTouch): Promise<string | null> {
   const name = PREFIX + createHash("sha256").update(source).digest("hex").slice(0, 12);
   const program = join(folder, name);
   if (await access(program).then(() => true, () => false)) return program;
+  await check();
   // Without the tools /usr/bin/swiftc opens a window that offers to install them: ask first.
   await run("/usr/bin/xcode-select", ["-p"]).catch(() => {
     throw needsUser("The Xcode Command Line Tools are missing: run `xcode-select --install`, then `bb plugin reload force-click`.");
@@ -54,7 +62,7 @@ export async function listen(program: string, onForce: () => void, signal: Abort
     if (signal.aborted) return;
     if (denied)
       throw needsUser(
-        "macOS does not let bb hear the trackpad: switch bb on in System Settings → Privacy & Security → Input Monitoring (not in the list: add it with +), then `bb plugin reload force-click`.",
+        "macOS does not let bb hear the trackpad: switch bb on in System Settings → Privacy & Security → Input Monitoring (not in the list: add it with +), then `bb plugin reload force-click`. macOS gives this permission to bb as a whole: everything bb starts, agents' commands too, could then listen to the keyboard. If that is too much: `bb plugin disable force-click`.",
       );
     throw new Error(`The trackpad helper ended with code ${code}`);
   } finally {

@@ -19,6 +19,7 @@ import {
 import { limitLevel, limitOf, parseLimits, useLimits, type Limit, type LimitWindow } from "./limits";
 import { chatOf, composerPlaces, ONE_LINE, openPlusMenu } from "./one-line";
 import { Reviews, useReviewers } from "./review";
+import { stringsFor } from "./strings";
 
 /** Another plugin may draw a control of its own here: it looks for the thread's id and listens for the event. */
 export const SLOT = "data-small-input-slot";
@@ -191,7 +192,8 @@ export function UsageRow({ threadId }: ExperimentalThreadInfoProps) {
 }
 function UsageDetail({ threadId }: { threadId: string }) {
   const { usage } = useHead(threadId);
-  return usage && <DetailRow icon="Layers" label="Context">{`${usage.percent} % · ${usage.tokens}`}</DetailRow>;
+  const { percent } = stringsFor(useSettings().values?.language);
+  return usage && <DetailRow icon="Layers" label="Context">{`${percent(usage.percent)} · ${usage.tokens}`}</DetailRow>;
 }
 
 /** The pickers' values in the chat's composer; the last known ones, not to be changed, while bb has none (an archived chat). */
@@ -340,9 +342,10 @@ function Tools({ threadId, projectId, environment }: ExperimentalThreadHeaderRow
   const { providerId, model, reasoningLevel, permissionMode } = selection ?? {};
   const [told, setTold] = useState<string | null>(null);
   const given = useMemo<LimitWindow[] | null>(() => parseLimits(told), [told]);
-  const limit = limitOf(useLimits(threadId, environmentId, providerId, given), model, Date.now());
-  const title = useReviewers().reviewers.length > 0 ? "Модель, доступ и ревью" : "Модель и доступ";
-  const name = `${title}${limit ? `. Лимит: ${limit.text}` : ""}`;
+  const words = stringsFor(useSettings().values?.language);
+  const limit = limitOf(useLimits(threadId, environmentId, providerId, given), model, Date.now(), words);
+  const title = words.title(useReviewers().reviewers.length > 0);
+  const name = `${title}${limit ? words.limitIs(limit.text) : ""}`;
   return (
     <span ref={row} hidden>
       {boxes &&
@@ -384,29 +387,29 @@ function Tools({ threadId, projectId, environment }: ExperimentalThreadHeaderRow
           // Drawn while it is closed too: the lists are loaded by the time it opens, and the other plugin keeps its place.
           <div className="composer-ai-panel" role="dialog" aria-label={title} inert={!open}>
             {providerId && model && reasoningLevel && (
-              <Row label="Модель">
+              <Row label={words.model}>
                 <ModelTool value={selection as Model} routing={routing} apply={apply} disabled={disabled} />
               </Row>
             )}
-            <Row label="Подписка">
+            <Row label={words.subscription}>
               <Slot threadId={threadId} onLimits={setTold} />
             </Row>
             {providerId && permissionMode && (
-              <Row label="Доступ">
+              <Row label={words.access}>
                 {plan ? <span className="composer-ai-value">Plan</span> : <AccessTool providerId={providerId} mode={permissionMode} routing={routing} apply={apply} disabled={disabled} />}
               </Row>
             )}
             {limit && (
-              <Row label="Лимит">
+              <Row label={words.limit}>
                 <Meter percent={limit.percent} level={limitLevel(limit.percent)}>
                   {limit.text}
                 </Meter>
               </Row>
             )}
             {usage && (
-              <Row label="Контекст">
+              <Row label={words.context}>
                 <Meter percent={usage.percent} level={levelOf(usage)}>
-                  {usage.percent} % · {usage.tokens}
+                  {words.percent(usage.percent)} · {usage.tokens}
                 </Meter>
               </Row>
             )}

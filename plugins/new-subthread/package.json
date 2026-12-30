@@ -2,16 +2,16 @@
   "name": "bb-plugin-new-subthread",
   "version": "0.1.0",
   "type": "module",
-  "keywords": [
-    "bb-plugin"
-  ],
+  "license": "MIT",
+  "keywords": ["bb-plugin", "child-thread", "delegation", "parallel-agents", "orchestration"],
   "engines": {
     "bb": ">=0.51",
     "bbPluginSdk": ">=0.6.216"
   },
+  "bbMarketplace": {"category": "thread-management", "secondaryCategories": ["tasks-and-workflows"], "screenshots": ["./screenshots/dialog.png", "./screenshots/row.png"]},
   "bb": {
     "name": "New Subthread",
-    "description": "A plus on every thread row that starts a child thread.",
+    "description": "Start a child thread from any thread's menu, so the parent hears how the work ended.",
     "branding": {
       "icon": "Plus"
     },

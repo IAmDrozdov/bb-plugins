@@ -1,3 +1,30 @@
+# Plugins for bb
+
+Plugins for [bb](https://getbb.app). Everything in the pictures is made up.
+
+These are in English, with Russian as a setting where they have words of their own:
+
+| Plugin | What it does |
+|---|---|
+| [Background Tasks](plugins/background-tasks) | A row in the sidebar for each command and agent running in the background, with live output and a Stop button |
+| [Deep Progress](plugins/deep-progress) | The plan step of a thread and its children, what was tested since the last edit, and an estimate of the time left |
+| [New Subthread](plugins/new-subthread) | Start a child thread from any thread's menu |
+| [Project Notes](plugins/project-notes) | A short note on each project |
+| [Small Input](plugins/small-input) | A message field as tall as its text, or the whole composer in one line |
+| [MCP Sign-in](plugins/mcp-sign-in) | A sign-in button beside bb's warning about an MCP server of Claude Code |
+| [Codex Limits](plugins/codex-limits) | Says when a used-up Codex limit opens, and the thread goes on by itself |
+| [Force Click](plugins/force-click) | A thread's menu opens when you press the trackpad harder. Mac only |
+
+To install them from this repository (bb 0.52+, git and npm):
+
+```sh
+git clone https://github.com/IAmDrozdov/bb-plugins.git ~/.bb/bb-plugins
+~/.bb/bb-plugins/scripts/install.sh background-tasks new-subthread   # the ones you want
+```
+
+A bb plugin runs with full access to your machine, so read the code first. The rest are listed below in Russian: `today`,
+`start-presets`, `running-now` and `security-watch` have a Russian interface only.
+
 # Плагины для bb
 
 Плагины для [bb](https://getbb.app). Все данные на скриншотах вымышленные.
@@ -37,7 +64,7 @@ git clone https://github.com/IAmDrozdov/bb-plugins.git ~/.bb/bb-plugins
 | [codex-limits](plugins/codex-limits) | Когда лимит Codex исчерпан, чат говорит, во сколько он откроется, и тред сам продолжается после сброса |
 | [small-input](plugins/small-input) | Маленькое поле ввода: одна строка, растёт вместе с текстом и сворачивается, когда уходишь из поля. По желанию в одну строку весь блок под чатом: модель, доступ, лимит и ревью другими моделями открываются кнопкой «AI» |
 | [force-click](plugins/force-click) | Сильное нажатие на тред в сайдбаре открывает его меню. Для Mac с трекпадом Force Touch |
-| [new-subthread](plugins/new-subthread) | Плюс на строке треда: создать дочерний тред |
+| [new-subthread](plugins/new-subthread) | Кнопка на строке треда: создать дочерний тред, не открывая родительский |
 | [mcp-sign-in](plugins/mcp-sign-in) | Кнопка входа рядом с предупреждением MCP-сервера |
 
 ### today
@@ -70,9 +97,26 @@ git clone https://github.com/IAmDrozdov/bb-plugins.git ~/.bb/bb-plugins
 <img src="plugins/project-notes/screenshots/note.png" width="640" alt="Заметка проекта">
 
 ### new-subthread
-<img src="plugins/new-subthread/screenshots/row.png" width="320" alt="Плюс на строке треда">
+<img src="plugins/new-subthread/screenshots/row.png" width="640" alt="Кнопка на строке треда">
 
 ![Окно нового дочернего треда](plugins/new-subthread/screenshots/dialog.png)
 
 ### mcp-sign-in
 ![Кнопка Sign in](plugins/mcp-sign-in/screenshots/button.png)
+
+### codex-limits
+![Записка о лимите в чате](plugins/codex-limits/screenshots/note.png)
+
+### small-input
+![Весь блок под чатом в одну строку и открытая кнопка «AI»](plugins/small-input/screenshots/one-line.png)
+<img src="plugins/small-input/screenshots/lines.png" width="800" alt="Поле растёт вместе с текстом">
+
+### force-click
+<img src="plugins/force-click/screenshots/menu.png" width="760" alt="Меню треда">
+
+### running-now
+<img src="plugins/running-now/screenshots/card.png" width="320" alt="Список работающих тредов">
+
+## Лицензия
+
+[MIT](LICENSE)

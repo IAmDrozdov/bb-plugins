@@ -80,6 +80,25 @@ it("reads the usage once for threads that failed before Codex named a window", a
   expect(calls).toEqual(["provider-usage.v1.listResources", "provider-usage.v1.getResource"]);
 });
 
+it("reads the usage once for threads that fail at the same moment", async () => {
+  const { availability, calls } = setup();
+  const answers = await Promise.all(["t1", "t2", "t3"].map((id) => availability(id)));
+  expect(answers).toEqual(Array(3).fill({ kind: "blocked", retryAt: RESET }));
+  expect(calls).toHaveLength(2);
+});
+
+it("tells the page to ask again when the usage could not be read", async () => {
+  const { limits, harness, state } = setup({ usage: "fails" });
+  vi.useFakeTimers({ now: NOW });
+  expect(await limits()).toEqual([]);
+  await vi.advanceTimersByTimeAsync(19_000);
+  expect(harness.realtimeSignals).toEqual([]);
+  state.usage = "ok";
+  await vi.advanceTimersByTimeAsync(1_500);
+  expect(harness.realtimeSignals).toMatchObject([{ channel: "changed", payload: { threadId: "t1" } }]);
+  expect(await limits()).toMatchObject([{ seq: 12, resetsAt: RESET }]);
+});
+
 it("leaves everything else to bb", async () => {
   expect(await setup({ providerId: "claude-code", windows: [session("blocked")] }).availability()).toEqual({ kind: "not-routed" });
   expect(await setup({ category: "overloaded", windows: [session("blocked")] }).availability()).toEqual({ kind: "not-routed" });

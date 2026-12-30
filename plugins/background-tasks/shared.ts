@@ -112,6 +112,7 @@ export const flowStepSchema = z.object({
   kind: z.enum(["run", "loop", "branch"]),
   joiner: z.enum(["then", "and", "or"]),
   background: z.boolean(),
+  /** `:` without a text empties the file it is redirected to. */
   stages: z.array(z.object({ program: z.string(), text: z.string() })),
   /** Files it runs, reads and writes, by id. */
   scripts: z.array(z.number().int()),

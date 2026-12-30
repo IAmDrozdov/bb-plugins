@@ -63,6 +63,15 @@ export function parseAuthUrl(raw: string): string | null {
   return /https?:\/\/[^\s\u0007\u001b]+/.exec(raw)?.[0] ?? null;
 }
 
+/** What a failed `claude mcp login` said last; a line with a URL is its prompt, not a reason. */
+export function failureText(output: string): string {
+  const lines = output.split(/[\r\n]+/).map((line) => line.trim());
+  const reason =
+    lines.find((line) => line.startsWith("Couldn't ")) ??
+    lines.filter((line) => line !== "" && !line.includes("://")).at(-1);
+  return reason?.slice(0, 200) ?? "The sign-in stopped before it finished.";
+}
+
 export default function plugin(bb: BbPluginApi) {
   const lifetime = new AbortController();
   const logins = new Map<string, Login>();
@@ -248,9 +257,7 @@ export default function plugin(bb: BbPluginApi) {
       if (result.exitCode !== 0) {
         login.error = result.timedOut
           ? "No answer from the browser in 5 minutes."
-          : (/^Couldn't .*$/m.exec(
-              stripVTControlCharacters(result.output),
-            )?.[0] ?? "The sign-in stopped before it finished.");
+          : failureText(stripVTControlCharacters(result.output));
         return;
       }
       for (const check of checks.keys())

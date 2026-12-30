@@ -2,16 +2,16 @@
   "name": "bb-plugin-small-input",
   "version": "0.1.0",
   "type": "module",
-  "keywords": [
-    "bb-plugin"
-  ],
+  "license": "MIT",
+  "keywords": ["bb-plugin", "composer", "compact", "message-field", "code-review"],
   "engines": {
     "bb": ">=0.52",
     "bbPluginSdk": ">=0.6.255"
   },
+  "bbMarketplace": {"category": "thread-content", "secondaryCategories": ["themes-and-appearance"], "screenshots": ["./screenshots/one-line.png", "./screenshots/lines.png"]},
   "bb": {
     "name": "Small Input",
-    "description": "The message field takes one line, grows with the text and folds when you leave it. On request the whole composer of a chat is one line, with the model and the access behind one button.",
+    "description": "Give the chat its room back: the message field takes one line, grows with your text and folds while you read.",
     "branding": {
       "icon": "TextCursorInput"
     },

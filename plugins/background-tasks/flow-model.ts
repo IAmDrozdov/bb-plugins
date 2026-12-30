@@ -1,5 +1,6 @@
 // What the flow view shows, worked out from a command's flow and the state of its files. Pure.
 import type { FileFact, FileWant, Flow, FlowFile, FlowStep, TaskDetail } from "./shared";
+import type { Strings } from "./strings";
 import { formatBytes, formatElapsed } from "./text";
 
 export type NodeKey = `file:${number}` | `step:${number}` | "terminal";
@@ -129,10 +130,10 @@ export function wantMode(flow: Flow, file: number): FileWant["mode"] {
 /** Whether the task's own output was read: `missing` is the machine's word that its file is not there. */
 export type OutputRead = "found" | "missing" | "unread";
 
-export function emptyOutput(read: OutputRead, running: boolean): string {
-  if (read === "unread") return "Вывод пока не прочитан.";
-  if (read === "missing") return running ? "Файл вывода ещё не создан." : "Вывод уже удалён: Claude Code хранит его во временной папке.";
-  return running ? "Вывода пока нет." : "Команда ничего не напечатала.";
+export function emptyOutput(read: OutputRead, running: boolean, t: Strings): string {
+  if (read === "unread") return t.outputUnread;
+  if (read === "missing") return running ? t.outputNotCreated : t.outputDeleted;
+  return running ? t.outputNotYet : t.outputNone;
 }
 
 export interface Note {
@@ -146,40 +147,32 @@ export const LIVE_MS = 10_000;
 export const isLeftRunning = (flow: Flow, file: number) => flow.steps.some((step) => step.background && step.writes.some((write) => write.file === file));
 
 /** `waited` is the time since the fact arrived. */
-export function outputNote(file: FlowFile, fact: FileFact | null | undefined, task: Pick<TaskDetail, "state" | "startedAt" | "endedAt">, waited: number, leftRunning = false): Note {
+export function outputNote(file: FlowFile, fact: FileFact | null | undefined, task: Pick<TaskDetail, "state" | "startedAt" | "endedAt">, waited: number, t: Strings, leftRunning = false): Note {
   const running = task.state === "running";
-  if (file.path === null) return { tone: "faint", text: "путь неизвестен" };
-  if (fact === null || fact === undefined) return { tone: "faint", text: "смотрю…" };
-  if (fact.status === "missing") return { tone: "faint", text: running ? "ещё не создан" : "файла нет" };
-  if (fact.status === "other") return { tone: "faint", text: "не обычный файл" };
-  const size = formatBytes(fact.size);
-  if (isStale(fact, task.startedAt)) return { tone: "faint", text: `${size} · старше запуска` };
+  if (file.path === null) return { tone: "faint", text: t.pathUnknown };
+  if (fact === null || fact === undefined) return { tone: "faint", text: t.checking };
+  if (fact.status === "missing") return { tone: "faint", text: running ? t.notCreated : t.noFile };
+  if (fact.status === "other") return { tone: "faint", text: t.notRegular };
+  const size = formatBytes(fact.size, t);
+  if (isStale(fact, task.startedAt)) return { tone: "faint", text: t.olderThanStart(size) };
   const age = (fact.ageMs ?? 0) + waited;
-  if (running) return age < LIVE_MS ? { tone: "live", text: `${size} · пишется` } : { tone: "plain", text: `${size} · ${formatElapsed(age)} назад` };
+  if (running) return age < LIVE_MS ? { tone: "live", text: t.writing(size) } : { tone: "plain", text: t.ago(size, formatElapsed(age, t)) };
   if (task.endedAt !== null && fact.modifiedAt !== null && fact.modifiedAt > task.endedAt + 5_000) {
-    return age < LIVE_MS ? { tone: "live", text: `${size} · ещё пишется` } : { tone: leftRunning ? "plain" : "warn", text: leftRunning ? `${size} · дописан фоном` : `${size} · изменён после конца` };
+    return age < LIVE_MS ? { tone: "live", text: t.stillWriting(size) } : { tone: leftRunning ? "plain" : "warn", text: leftRunning ? t.finishedInBackground(size) : t.changedAfterEnd(size) };
   }
-  return { tone: "plain", text: fact.size === 0 ? "пустой" : size };
+  return { tone: "plain", text: fact.size === 0 ? t.emptyFile : size };
 }
 
-export function sourceNote(flow: Flow, file: FlowFile, fact: FileFact | null | undefined, task: Pick<TaskDetail, "startedAt">): Note {
-  if (file.inline !== null) return { tone: "plain", text: `из команды · ${formatLines(file.inline.text)}` };
-  if (file.path === null) return { tone: "faint", text: "путь неизвестен" };
-  if (fact === null || fact === undefined) return { tone: "faint", text: "смотрю…" };
-  if (fact.status === "missing") return { tone: "faint", text: "файла уже нет" };
-  if (fact.status === "other") return { tone: "faint", text: "не обычный файл" };
-  if (fact.status === "hidden") return { tone: "faint", text: "секрет, не показываю" };
-  const size = formatBytes(fact.size);
+export function sourceNote(flow: Flow, file: FlowFile, fact: FileFact | null | undefined, task: Pick<TaskDetail, "startedAt">, t: Strings): Note {
+  if (file.inline !== null) return { tone: "plain", text: t.fromCommand(t.lines(file.inline.text.split("\n").length)) };
+  if (file.path === null) return { tone: "faint", text: t.pathUnknown };
+  if (fact === null || fact === undefined) return { tone: "faint", text: t.checking };
+  if (fact.status === "missing") return { tone: "faint", text: t.fileGone };
+  if (fact.status === "other") return { tone: "faint", text: t.notRegular };
+  if (fact.status === "hidden") return { tone: "faint", text: t.secret };
+  const size = formatBytes(fact.size, t);
   // A script edited since the start is not the text that ran; one the command wrote itself is.
   const edited = fact.modifiedAt !== null && task.startedAt !== null && fact.modifiedAt > task.startedAt + START_SLACK_MS;
-  if (edited && isRun(flow, file.id) && !isFilled(flow, file.id)) return { tone: "warn", text: `${size} · изменён после запуска` };
+  if (edited && isRun(flow, file.id) && !isFilled(flow, file.id)) return { tone: "warn", text: t.changedAfterStart(size) };
   return { tone: "plain", text: size };
-}
-
-function formatLines(text: string): string {
-  const count = text.split("\n").length;
-  const tens = count % 100;
-  const ones = count % 10;
-  const word = tens >= 11 && tens <= 14 ? "строк" : ones === 1 ? "строка" : ones >= 2 && ones <= 4 ? "строки" : "строк";
-  return `${count} ${word}`;
 }

@@ -1,4 +1,5 @@
 import type { Entry, Report } from "./schema";
+import type { Strings } from "./strings";
 
 // A manual stop predating the parent's latest task belongs in history: a turn the parent
 // spent on a child's report does not move that line. Errors and outstanding questions stay
@@ -47,7 +48,7 @@ export function layout(rows: Entry[]) {
   };
 }
 
-export function overview(data: Report) {
+export function overview(data: Report, t: Strings) {
   const rows = data.rows.filter((row) => current(row, data.rows[0]));
   const count = (state: Entry["state"]) => rows.filter((row) => row.state === state).length;
   const working = count("working"),
@@ -56,11 +57,11 @@ export function overview(data: Report) {
     queued = count("queued");
   const stopped = count("stopped");
   const counts = [
-    waiting && "Нужен ответ · " + waiting,
-    failed && "С ошибкой · " + failed,
-    working && "В работе · " + working,
-    queued && "В ожидании · " + queued,
-    stopped && "Остановлено · " + stopped,
+    waiting && t.overview.waiting(waiting),
+    failed && t.overview.failed(failed),
+    working && t.overview.working(working),
+    queued && t.overview.queued(queued),
+    stopped && t.overview.stopped(stopped),
   ].filter(Boolean);
   const incomplete = data.missing || data.pending || rows.some((row) => row.stale);
   const errors = rows.filter((row) => row.state === "failed");
@@ -84,7 +85,7 @@ export function overview(data: Report) {
       ? Math.max(...active.map((row) => row.estimate!.at))
       : null;
   return {
-    title: counts.join("     ") || (incomplete ? "Неполные данные" : "Нет активных тредов"),
+    title: counts.join("     ") || (incomplete ? t.overview.incomplete : t.overview.quiet),
     commonFailure,
     estimate,
   };

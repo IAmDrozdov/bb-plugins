@@ -14,6 +14,8 @@ const USAGE_MS = 3_000;
 const SHARED_MS = 60_000;
 /** The usage of now says nothing about an error older than this. */
 const FRESH_MS = 10 * 60_000;
+/** A usage that could not be read is asked for again after this. */
+const AGAIN_MS = 20_000;
 /** Within this time Provider retry has queued a retry or decided not to. */
 const DECIDED_MS = 6_000;
 const KEPT = 500;
@@ -79,11 +81,22 @@ export default function plugin(bb: BbPluginApi) {
   const running = new Map<string, Promise<Reason | null>>();
   /** The last block seen on each machine's account. */
   const machines = new Map<string, { block: Block; at: number }>();
+  /** The look at the usage that runs now, by machine: threads that fail together wait for the same one. */
+  const looking = new Map<string, Promise<Block | null>>();
   let writes: Promise<unknown> = Promise.resolve();
-  const timers = new Set<ReturnType<typeof setTimeout>>();
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
   const storeKey = (threadId: string) => `blocks:${threadId}`;
   const changed = (threadId: string) => bb.realtime.publish("changed", { threadId });
+  /** The pages ask again after this time. One wait per thread and reason. */
+  function changedIn(ms: number, threadId: string, reason: string) {
+    const key = `${reason}:${threadId}`;
+    clearTimeout(timers.get(key));
+    timers.set(key, setTimeout(() => {
+      timers.delete(key);
+      changed(threadId);
+    }, ms));
+  }
 
   async function stored(threadId: string) {
     const parsed = storedSchema.safeParse(await bb.storage.kv.get(storeKey(threadId)));
@@ -102,6 +115,15 @@ export default function plugin(bb: BbPluginApi) {
     const { hostId } = await bb.sdk.environments.get({ environmentId });
     const last = machines.get(hostId);
     if (last !== undefined && Date.now() - last.at < SHARED_MS && last.block.resetsAt > Date.now()) return last.block;
+    let look = looking.get(hostId);
+    if (look === undefined) {
+      look = lookAt(hostId).finally(() => looking.delete(hostId));
+      looking.set(hostId, look);
+    }
+    return look;
+  }
+
+  async function lookAt(hostId: string): Promise<Block | null> {
     const signal = AbortSignal.timeout(USAGE_MS);
     const call = <T>(method: string, input: Record<string, string | boolean>, outputSchema: z.ZodType<T>) =>
       bb.sdk.plugins.callRpc({ pluginId: CODEX_PLUGIN, method, input, outputSchema, signal });
@@ -189,6 +211,7 @@ export default function plugin(bb: BbPluginApi) {
         seqs.map(async (seq) => {
           const block = await blockAt(threadId, seq).catch((error: unknown) => {
             bb.log.warn(`${threadId}: the limit behind event ${seq} is unknown: ${message(error)}`);
+            changedIn(AGAIN_MS, threadId, "unread");
             return null;
           });
           return block === null ? [] : [{ ...block, seq }];
@@ -235,11 +258,7 @@ export default function plugin(bb: BbPluginApi) {
   });
   bb.events.on("turn.failed", ({ threadId, rateLimits }) => {
     if (rateLimits !== null && rateLimits.providerId !== CODEX) return;
-    const timer = setTimeout(() => {
-      timers.delete(timer);
-      changed(threadId);
-    }, DECIDED_MS + 500);
-    timers.add(timer);
+    changedIn(DECIDED_MS + 500, threadId, "failed");
   });
   bb.events.on("thread.deleted", ({ thread }) => bb.storage.kv.delete(storeKey(thread.id)));
   bb.onDispose(() => timers.forEach(clearTimeout));

@@ -1,5 +1,6 @@
 // Pure helpers for what the app shows: terminal text, agent steps, elapsed time.
 import type { FileText, Step } from "./shared";
+import type { Strings } from "./strings";
 
 // CSI and OSC sequences, string controls (DCS, SOS, PM, APC), charset picks and two-byte escapes.
 // A string control never runs past its line, so an unterminated one cannot hide the output after it.
@@ -102,26 +103,23 @@ export function mergeSteps(previous: readonly ShownStep[], incoming: readonly St
   return { steps: steps.length > MAX_STEPS ? steps.slice(-MAX_STEPS) : steps, nextKey: key };
 }
 
-/** "42 с", "3 мин", "1 ч 5 мин". */
-export function formatElapsed(ms: number): string {
+/** "42s", "3m", "1h 5m". */
+export function formatElapsed(ms: number, t: Strings): string {
   const seconds = Math.max(0, Math.floor(ms / 1000));
-  if (seconds < 60) return `${seconds} с`;
+  if (seconds < 60) return t.seconds(seconds);
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} мин`;
-  const hours = Math.floor(minutes / 60);
-  return minutes % 60 === 0 ? `${hours} ч` : `${hours} ч ${minutes % 60} мин`;
+  if (minutes < 60) return t.minutes(minutes);
+  const hours = t.hours(Math.floor(minutes / 60));
+  return minutes % 60 === 0 ? hours : `${hours} ${t.minutes(minutes % 60)}`;
 }
 
-/** "6 мин 30 с" for a finished run: seconds stay up to an hour. */
-export function formatDuration(ms: number): string {
+/** "6m 30s" for a finished run: seconds stay up to an hour. */
+export function formatDuration(ms: number, t: Strings): string {
   const seconds = Math.max(0, Math.round(ms / 1000));
-  if (seconds < 60 || seconds >= 3600) return formatElapsed(seconds * 1000);
-  const rest = seconds % 60;
-  return rest === 0 ? `${Math.floor(seconds / 60)} мин` : `${Math.floor(seconds / 60)} мин ${rest} с`;
+  if (seconds < 60 || seconds >= 3600) return formatElapsed(seconds * 1000, t);
+  const minutes = t.minutes(Math.floor(seconds / 60));
+  return seconds % 60 === 0 ? minutes : `${minutes} ${t.seconds(seconds % 60)}`;
 }
-
-const COUNT = new Intl.NumberFormat("ru-RU");
-export const formatCount = (value: number) => COUNT.format(value);
 
 /** The first line of a description: commands without one carry the whole script. */
 export function firstLine(text: string, max = 160): string {
@@ -129,11 +127,10 @@ export function firstLine(text: string, max = 160): string {
   return line.length > max ? line.slice(0, max - 1) + "…" : line;
 }
 
-const SIZE = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 });
-/** "955 Б", "1,9 КБ", "12 МБ". */
-export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} Б`;
+/** "955 B", "1.9 KB", "12 MB". */
+export function formatBytes(bytes: number, t: Strings): string {
+  if (bytes < 1024) return t.bytes(String(bytes));
   const kilo = bytes / 1024;
-  if (kilo < 1024) return `${SIZE.format(kilo >= 100 ? Math.round(kilo) : kilo)} КБ`;
-  return `${SIZE.format(kilo / 1024)} МБ`;
+  if (kilo < 1024) return t.kilobytes(t.number(kilo >= 100 ? Math.round(kilo) : kilo));
+  return t.megabytes(t.number(kilo / 1024));
 }

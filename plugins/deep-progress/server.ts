@@ -4,6 +4,7 @@ import { advisorMethod, createAdvisor } from "./advisor";
 import { evidence, report, type Entry, type Report } from "./schema";
 import { evidenceReader, findForm } from "./evidence";
 import { requestLog, type RequestReader } from "./requests";
+import { LANGUAGES } from "./strings";
 import {
   base,
   backgroundCount,
@@ -117,8 +118,6 @@ async function read(threads: Threads, info: Info, signal: AbortSignal, log: Requ
       backgroundTasks: [],
     });
     for (const t of backgroundTasks.slice(0, 10)) tasks.push(excerpt(t.description || t.taskType, 100));
-    if (info.activity.activeWorkflowCount)
-      tasks.push("Активных процессов workflow · " + info.activity.activeWorkflowCount);
   }
   const row = describe(
     info,
@@ -281,10 +280,17 @@ export function reader(threads: Threads, log: RequestReader = requestLog(), limi
 }
 
 export default function plugin(bb: BbPluginApi) {
+  const settings = bb.settings.define({
+    language: { type: "select", label: "Language", options: [...LANGUAGES], experimental_optionLabels: { en: "English", ru: "Русский" }, default: "en" },
+  });
   const log = requestLog();
   const progress = reader(bb.sdk.threads, log);
   const evidenceOf = evidenceReader(log);
-  const advise = createAdvisor(progress, (id, signal) => evidenceOf(bb.sdk.threads, id, true, signal));
+  const advise = createAdvisor(
+    progress,
+    (id, signal) => evidenceOf(bb.sdk.threads, id, true, signal),
+    async () => (await settings.get()).language,
+  );
   bb.rpc.register(rpcContract, {
     advise: (input, { experimental_signal }) => advise(input, experimental_signal),
     evidence: ({ threadId, force }, { experimental_signal }) =>

@@ -45,32 +45,32 @@ for name in acme-web acme-api recipes; do
   (cd "$work" && git init -q -b main && echo "# $name" > README.md && git add . && git -c user.name=demo -c user.email=demo@example.com commit -qm "Initial commit")
   declare "project_${name//-/_}=$(demo project create --name "$name" --root "$work" --json | id project)"
   case $name in
-    acme-web) buttons='{"label":"Задача","command":"/solve-task"},{"label":"Ревью","command":"/review"}' ;;
-    acme-api) buttons='{"label":"Задача","command":"/solve-task"},{"label":"Релиз","command":"/release"}' ;;
-    *) buttons='{"label":"Новая фича","command":"Добавь "}' ;;
+    acme-web) buttons='{"label":"Task","command":"/build "},{"label":"Review","command":"/review"}' ;;
+    acme-api) buttons='{"label":"Task","command":"/build "},{"label":"Release","command":"/release"}' ;;
+    *) buttons='{"label":"New feature","command":"Add "}' ;;
   esac
   presets="$presets${presets:+,}{\"project\":\"$work\",\"presets\":[$buttons]}"
 done
 demo plugin config start-presets set config "{\"providerId\":\"acp-demo\",\"model\":\"acp-default\",\"permissionMode\":\"accept-edits\",\"groups\":[$presets],\"factories\":[]}" >/dev/null
 
 say() { demo thread spawn --project "$1" --title "$2" --prompt "$3" --permission-mode accept-edits --json --provider "${4:-acp-demo}" "${@:5}" | id thread; }
-say "$project_acme_web" "Корзина гостя" "Сделай корзину для гостя без входа"
-say "$project_acme_web" "Тёмная тема в профиле" "Добавь тёмную тему в настройки профиля"
-say "$project_acme_web" "Подключить оплату" "Подключи оплату картой"
-say "$project_acme_web" "Фильтр по цене" "Добавь фильтр по цене в каталог" codex --model gpt-6-sol
-say "$project_acme_api" "Лимит запросов на поиск" "Ограничь число запросов на поиск"
-say "$project_acme_api" "Отчёт по заказам" "Собери отчёт по заказам за неделю"
-say "$project_acme_api" "Обновить зависимости" "Обнови зависимости"
-say "$project_acme_api" "Ускорить поиск" "Ускорь поиск товаров: сначала замерь, потом чини" claude-code --model claude-opus-5-5
-parent=$(say "$project_recipes" "Импорт рецептов из PDF" "Добавь импорт рецептов из PDF")
-say "$project_recipes" "Разобрать таблицы" "Разбери таблицы ингредиентов:
-- Найти заголовки таблиц
-- Привести порции и единицы измерения к одному виду
-- Проверить импорт на трёх рецептах
-Дроби в количествах не округлять." acp-demo --parent-thread "$parent"
+say "$project_acme_web" "Guest cart" "Build a cart for guests who are not signed in"
+say "$project_acme_web" "Dark theme in the profile" "Add a dark theme to the profile settings"
+say "$project_acme_web" "Card payments" "Add card payments"
+say "$project_acme_web" "Price filter" "Add a price filter to the catalog" codex --model gpt-6-sol
+say "$project_acme_api" "Rate limit for search" "Limit the number of search requests"
+say "$project_acme_api" "Orders report" "Build a report on this week's orders"
+say "$project_acme_api" "Update dependencies" "Update the dependencies"
+say "$project_acme_api" "Faster search" "Make the product search faster: measure first, then fix" claude-code --model claude-opus-5-5
+parent=$(say "$project_recipes" "Import recipes from PDF" "Add an import of recipes from PDF")
+say "$project_recipes" "Parse the tables" "Parse the ingredient tables:
+- Find the headers of the tables
+- Bring portions and units to one form
+- Check the import on three recipes
+Do not round fractions in the amounts." acp-demo --parent-thread "$parent"
 # An automation whose runs are invented records (plugins/security-watch/scripts/fixtures.ts).
 sw=$BB_DEMO_DIR/sw
-automation=$(demo automation create --project "$project_acme_web" --name "Проверка безопасности" --cron "0 0,12 * * *" --timezone UTC --interpreter bash --json \
+automation=$(demo automation create --project "$project_acme_web" --name "Security check" --cron "0 0,12 * * *" --timezone UTC --interpreter bash --json \
   --script "SECURITY_WATCH_STATE=$sw/state $sw/shop/.venv/bin/python3 $sw/shop/audit.ts run" | id automation)
 "$node" "$root/plugins/security-watch/scripts/fixtures.ts" "$sw" --scenario waiting --db "$BB_DEMO_DIR/data/plugins/automations/data.db" --automation "$automation" >/dev/null
 demo plugin config security-watch set repoPath "$sw/shop" >/dev/null

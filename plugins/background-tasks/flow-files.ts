@@ -12,17 +12,26 @@ const SECRET_FOLDERS = new Set([".ssh", ".aws", ".gnupg", ".kube", ".azure", ".d
 const SECRET_PATHS = /\/(\.config\/(gh|gcloud|rclone|op|hub)\/|\.git\/config$|\.bb\/[^/]*key[^/]*$)/i;
 const SECRET_NAMES = /^(\.env(rc|\..*)?|.*\.env|\.dev\.vars|\.netrc|\.npmrc|\.pypirc|\.pgpass|\.my\.cnf|\.htpasswd|\.s3cfg|\.boto|\.terraformrc|rclone\.conf|\..*_history|id_(rsa|dsa|ecdsa|ed25519).*|auth\.json|kubeconfig.*|\.(claude|mcp)\.json|\.gitconfig|\.(z|bash_?)(shrc|shenv|profile|login|rc)|\.profile|settings\.local\.json|service-account.*|.*[-_]key(\.json)?|database\.ya?ml|wrangler\.(toml|jsonc?))$/i;
 const SECRET_EXTENSIONS = /\.(pem|key|p8|p12|pfx|jks|keystore|kdbx|keychain|keychain-db|gpg|asc|ovpn|tfvars|tfstate(\..*)?)$/i;
-const SECRET_WORDS = /(^|[^a-z])(secrets?|credentials?|passwords?|passwd|tokens?|cookies?|api[_-]?keys?)([^a-z]|$)/i;
-const CODE = /\.(sh|bash|zsh|py|mjs|cjs|jsx?|tsx?|rb|pl|go|rs|java|css)$/i;
+const SECRET = "secrets?|credentials?|passwords?|passwd|tokens?|cookies?|(api|secret|private|access)[_-]?keys?";
+const SECRET_WORDS = new RegExp(`(^|[^a-z])(${SECRET})([^a-z]|$)`, "i");
+const CODE = /\.(sh|bash|zsh|py|mjs|cjs|jsx?|tsx?|rb|pl|go|rs|java)$/i;
+/** A script named after what it holds; only an environment or a number may follow: `secrets.sh`, `aws-credentials.prod.py`. */
+const SECRET_SCRIPT = new RegExp(`(^|[^a-z])(${SECRET})([^a-z]+(prod|production|live|stage|staging|dev|development|local|private|sandbox|env|old|bak|backup|copy))*[^a-z]*$`, "i");
+/** What is done with secrets, or another kind of token: such a script works on them and does not hold them. */
+const ABOUT_SECRETS =
+  /(^|[^a-z])(check|scan|find|detect|lint|audit|validate|verify|test|mask|redact|hide|rotate|renew|refresh|revoke|fetch|get|pull|read|print|show|list|sync|encrypt|decrypt|generate|gen|delete|remove|clean|clear|reset|count|parse|use|no|max|design)([^a-z]|$)/i;
 
-/** A file whose text stays unread: keys, cookies, environment files. Code about secrets is still code. */
+/** A file whose text stays unread: keys, cookies, environment files, scripts that hold them. Code about secrets is still code. */
 export function isSecret(path: string): boolean {
   const name = basename(path);
   if (path.split(sep).some((part) => SECRET_FOLDERS.has(part))) return true;
   if (SECRET_PATHS.test(path) || SECRET_NAMES.test(name) || SECRET_EXTENSIONS.test(name)) return true;
-  // In a document's name a token is more often the LLM kind.
+  // In a document's name a token is more often the LLM kind, in a style sheet's a design token.
   if (/\.(md|html)$/i.test(name)) return /secret|credential|password|passwd/i.test(name);
-  return !CODE.test(name) && SECRET_WORDS.test(name);
+  if (/\.css$/i.test(name)) return false;
+  if (!CODE.test(name)) return SECRET_WORDS.test(name);
+  const stem = name.replace(CODE, "").replace(/([a-z])([A-Z])/g, "$1-$2");
+  return SECRET_SCRIPT.test(stem) && !ABOUT_SECRETS.test(stem);
 }
 
 /** `$HOME/…` and `$TMPDIR/…` as this machine has them. */

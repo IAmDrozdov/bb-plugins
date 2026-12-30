@@ -3,7 +3,7 @@ import {
   createFakePluginHost,
   makeThreadResponse,
 } from "@get-bb/plugin-sdk/testing";
-import plugin, { parseAuthUrl, parseNeedsSignIn } from "./server";
+import plugin, { failureText, parseAuthUrl, parseNeedsSignIn } from "./server";
 
 const NEEDS_AUTH = "tracker:\n  Status: ! Needs authentication\n  Type: http\n";
 const CONNECTED = "tracker:\n  Status: ✔ Connected\n  Type: http\n";
@@ -221,6 +221,11 @@ describe("signIn", () => {
       expect((await call("list")).servers[0].error).toBe(message),
     );
     expect(stopped).toEqual([]);
+  });
+  it("names the last line of another failure, but never the sign-in address", () => {
+    expect(failureText("Starting…\r\nerror: unknown command 'login'\r\n\r\n")).toBe("error: unknown command 'login'");
+    expect(failureText(`Visit ${AUTH_URL}\r\n`)).toBe("The sign-in stopped before it finished.");
+    expect(failureText("")).toBe("The sign-in stopped before it finished.");
   });
   it("survives a plugin reload in the middle of a login", async () => {
     const { state, terminals, harness, call, logins, stopped } = setup({

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { firstLine, stateOf } from "./events";
 import { readFlow } from "./flow";
 import { hostContract } from "./host-contract";
+import { LANGUAGES, stringsFor, type Strings } from "./strings";
 import { TaskIndex, type Entry } from "./task-index";
 import {
   fileWantSchema,
@@ -107,15 +108,17 @@ export function detailOf(entry: Entry | null, running: Listed | undefined): Task
 }
 
 export default function plugin(bb: BbPluginApi) {
-  // Read by the frontend only.
-  bb.settings.define({
+  const settings = bb.settings.define({
+    language: { type: "select", label: "Language", options: [...LANGUAGES], experimental_optionLabels: { en: "English", ru: "Русский" }, default: "en" },
+    // Read by the frontend only.
     hideCard: {
       type: "boolean",
-      label: "Прятать карточку над полем ввода",
-      description: "Карточка bb «Running background command/agent» повторяет строки задач в сайдбаре. Там же, во вкладке задачи, есть её вывод и «Остановить».",
+      label: "Hide the card above the message field",
+      description: "bb's “Running background command/agent” card repeats the task rows of the sidebar. The task's tab has its output and Stop.",
       default: false,
     },
   });
+  const words = async () => stringsFor((await settings.get()).language);
   const index = new TaskIndex(() => bb.sdk);
   const host = bb.hosts.experimental_client({ contract: hostContract });
   const places = new Map<string, Place>();
@@ -168,14 +171,14 @@ export default function plugin(bb: BbPluginApi) {
     return { files, flowKey: key };
   }
 
-  async function readOutput(entry: Entry, cursor: OutputCursor | null, signal: AbortSignal): Promise<Pick<View, "output" | "outputError">> {
+  async function readOutput(entry: Entry, cursor: OutputCursor | null, t: Strings, signal: AbortSignal): Promise<Pick<View, "output" | "outputError">> {
     const { start } = entry;
-    if (start.familyId === null) return { output: null, outputError: "bb не сообщил идентификатор задачи." };
+    if (start.familyId === null) return { output: null, outputError: t.noTaskId };
     const { hostId } = await placeOf(entry.threadId, signal);
-    if (hostId === null) return { output: null, outputError: "У треда нет машины, вывод читать негде." };
+    if (hostId === null) return { output: null, outputError: t.noMachine };
     if (start.kind === "command") {
       const path = entry.end?.outputFile ?? entry.parent?.outputPath ?? null;
-      if (path === null) return { output: null, outputError: entry.parentTries < 5 ? null : "bb не назвал файл с выводом этой команды." };
+      if (path === null) return { output: null, outputError: entry.parentTries < 5 ? null : t.noOutputFile };
       const chunk = await host.call(
         "readCommandOutput",
         { path, familyId: start.familyId, cursor: cursor?.kind === "command" ? cursor.offset : null },
@@ -183,7 +186,7 @@ export default function plugin(bb: BbPluginApi) {
       );
       return { output: { kind: "command", chunk }, outputError: null };
     }
-    if (start.sessionId === null) return { output: null, outputError: "bb не сообщил сессию агента." };
+    if (start.sessionId === null) return { output: null, outputError: t.noSession };
     const chunk = await host.call(
       "readAgentTranscript",
       {
@@ -200,6 +203,7 @@ export default function plugin(bb: BbPluginApi) {
   bb.rpc.register(rpcContract, {
     async tasks({ threadIds }, { experimental_signal: signal }) {
       const threads: Record<string, RunningTask[]> = {};
+      const t = await words();
       await eachLimited([...new Set(threadIds)], 4, async (threadId) => {
         try {
           const { backgroundTasks } = await bb.sdk.threads.experimental_backgroundTasks.list({ threadId, signal });
@@ -208,7 +212,7 @@ export default function plugin(bb: BbPluginApi) {
           threads[threadId] = shown.map((task) => ({
             itemId: task.itemId,
             kind: kindOf(task.taskType)!,
-            description: firstLine(task.description) || "Без описания",
+            description: firstLine(task.description) || t.noDescription,
             startedAt: entries.get(task.itemId)?.start.startedAt ?? null,
             stoppable: task.stoppable,
           }));
@@ -229,9 +233,10 @@ export default function plugin(bb: BbPluginApi) {
     },
 
     async view({ threadId, itemId, cursor, wants, flowKey }, { experimental_signal: signal }) {
-      const [{ backgroundTasks }, entry] = await Promise.all([
+      const [{ backgroundTasks }, entry, t] = await Promise.all([
         bb.sdk.threads.experimental_backgroundTasks.list({ threadId, signal }),
         index.start(threadId, itemId, signal),
+        words(),
       ]);
       const running = backgroundTasks.find((task) => task.itemId === itemId);
       if (entry !== null) {
@@ -240,10 +245,10 @@ export default function plugin(bb: BbPluginApi) {
       }
       const task = detailOf(entry, running);
       if (task === null) return { task: null, output: null, outputError: null, files: null, flowKey: null };
-      if (entry === null) return { task, output: null, files: null, flowKey: null, outputError: "Начало задачи не найдено в событиях треда, вывод недоступен." };
+      if (entry === null) return { task, output: null, files: null, flowKey: null, outputError: t.noStart };
       const unread = { files: null, flowKey: null };
       const [output, files] = await Promise.all([
-        readOutput(entry, cursor, signal).catch((cause: unknown) => {
+        readOutput(entry, cursor, t, signal).catch((cause: unknown) => {
           if (signal.aborted) throw cause;
           return { output: null, outputError: errorText(cause) };
         }),
@@ -259,12 +264,12 @@ export default function plugin(bb: BbPluginApi) {
     },
 
     async stop({ threadId, itemId }, { experimental_signal: signal }) {
-      const { backgroundTasks } = await bb.sdk.threads.experimental_backgroundTasks.list({ threadId, signal });
+      const [{ backgroundTasks }, t] = await Promise.all([bb.sdk.threads.experimental_backgroundTasks.list({ threadId, signal }), words()]);
       const task = backgroundTasks.find((each) => each.itemId === itemId);
-      if (task === undefined) return { stopped: false, message: "Задача уже завершилась." };
-      if (!task.stoppable) return { stopped: false, message: "Эту задачу bb остановить не может." };
+      if (task === undefined) return { stopped: false, message: t.alreadyEnded };
+      if (!task.stoppable) return { stopped: false, message: t.notStoppable };
       const { progress } = await bb.sdk.threads.experimental_backgroundTasks.stop({ threadId, itemId });
-      return { stopped: true, message: progress === "in-progress" ? "Остановка отправлена, задача завершается." : null };
+      return { stopped: true, message: progress === "in-progress" ? t.stopSent : null };
     },
   });
 }

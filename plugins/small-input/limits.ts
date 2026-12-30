@@ -1,6 +1,7 @@
 // How full the plan limits are of the provider and the model a chat uses.
 import { useEffect, useState } from "react";
 import { experimental_useEnvironment as useEnvironment, experimental_useThread as useThread, useSdk } from "@get-bb/plugin-sdk/app";
+import type { Strings } from "./strings";
 
 /** A window of a plan, in the shape bb reports it. */
 export interface LimitWindow {
@@ -24,12 +25,11 @@ const NEARLY_FULL = 80;
 const FULL = 95;
 export const limitLevel = (percent: number) => (percent >= FULL ? "full" : percent >= NEARLY_FULL ? "high" : "low");
 
-const NAMES: Record<string, string> = { "five-hour": "5 часов", daily: "день", weekly: "неделя" };
 /** Some providers tell the window only by its label. */
-const LABELS: [RegExp, string][] = [[/^month/i, "месяц"], [/^week/i, "неделя"], [/^dai/i, "день"]];
-function nameOf({ kind, label, model }: LimitWindow) {
+const LABELS: [RegExp, string][] = [[/^month/i, "monthly"], [/^week/i, "weekly"], [/^dai/i, "daily"]];
+function nameOf({ kind, label, model }: LimitWindow, { windows }: Strings) {
   if (model) return label;
-  return NAMES[kind ?? ""] ?? LABELS.find(([known]) => known.test(label))?.[1] ?? label;
+  return windows[kind ?? ""] ?? windows[LABELS.find(([known]) => known.test(label))?.[1] ?? ""] ?? label;
 }
 
 /** `fable` counts `claude-fable-5`; a group such as `Claude and GPT` counts the models of either. */
@@ -39,16 +39,16 @@ function counts(window: LimitWindow, model: string | undefined) {
   return window.model.toLowerCase().split(/\s+and\s+|[,&]/).some((family) => family.trim() !== "" && id.includes(family.trim()));
 }
 
-/** «15:37» today, «1 янв.» on another day, in the time zone of the reader. */
-function when(at: number, now: number) {
+/** "15:37" today, "1 Jan" on another day, in the time zone of the reader. */
+function when(at: number, now: number, { locale }: Strings) {
   const date = new Date(at);
   return date.toDateString() === new Date(now).toDateString()
-    ? date.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
-    : date.toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
+    ? date.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })
+    : date.toLocaleDateString(locale, { day: "numeric", month: "short" });
 }
 
 /** The fullest window that counts for the model: it is the one that stops the chat. */
-export function limitOf(windows: readonly LimitWindow[] | null, model: string | undefined, now: number): Limit | null {
+export function limitOf(windows: readonly LimitWindow[] | null, model: string | undefined, now: number, words: Strings): Limit | null {
   let fullest: LimitWindow | null = null;
   for (const window of windows ?? []) {
     if (window.cost || !counts(window, model)) continue;
@@ -59,7 +59,7 @@ export function limitOf(windows: readonly LimitWindow[] | null, model: string | 
   if (fullest === null) return null;
   const percent = Math.min(Math.max(Math.round(fullest.usedPercent), 0), 100);
   const reset = fullest.resetsAt === null ? NaN : Date.parse(fullest.resetsAt);
-  return { percent, text: `${percent} % · ${nameOf(fullest)}${Number.isNaN(reset) ? "" : `, сброс ${when(reset, now)}`}` };
+  return { percent, text: `${words.percent(percent)} · ${nameOf(fullest, words)}${Number.isNaN(reset) ? "" : words.resets(when(reset, now, words))}` };
 }
 
 /** What another plugin says of the account it has chosen for the chat. Null when it says nothing. */

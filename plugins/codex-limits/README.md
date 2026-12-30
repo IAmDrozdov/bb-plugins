@@ -6,6 +6,8 @@ stays failed. In fact the window opens again by itself.
 
 With this plugin the chat says which limit ran out and when it opens, and the thread goes on by itself after that.
 
+<img src="screenshots/note.png" width="600" alt="The note in the chat: the five-hour Codex limit is used up, when it opens, and that the thread goes on by itself">
+
 One setting: the note is in English, or in Russian with `bb plugin config codex-limits set language ru`. The plugin buys nothing and switches nothing on: while the window is closed, the thread waits.
 
 ## How it works
@@ -16,7 +18,8 @@ free (`provider-retry.v1.availability`). This plugin answers for Codex threads:
 
 1. The blocked window from the thread's last `provider/rateLimits/updated` event.
 2. A thread whose first turn failed has no window there. Then the usage of the account is read from bb's Codex plugin,
-   once a minute at most for all threads of the machine that stopped together.
+   and threads of the machine that stop at the same time share one look. A used-up window it finds serves the next ones for a minute. When it cannot be read, an open page asks
+   again every 20 seconds, for ten minutes after the error.
 3. No used-up window: the plan has room, so Codex really asks for money. The plugin says nothing, bb's text stays and
    nothing is retried. A used-up cap on spending counts as this case, not as a window.
 

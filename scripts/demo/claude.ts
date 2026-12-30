@@ -40,13 +40,13 @@ async function turn() {
   writeFileSync("bench/search.js", "// Measures the product search: p50 and p95 over N runs.\nimport { search } from \"../src/search.js\";\n\nconst runs = Number(process.argv[3] ?? 20);\nfor (let run = 1; run <= runs; run++) {\n  const started = performance.now();\n  await search(\"blue kettle\");\n  console.log(`run ${run}: ${(performance.now() - started).toFixed(1)} ms`);\n}\n");
   writeFileSync("bench/search.log", Array.from({ length: 7 }, (_, run) => `run ${run + 1}: ${(38 + ((run * 7) % 11)).toFixed(1)} ms`).join("\n") + "\n");
   writeFileSync(output, "");
-  send({ type: "assistant", parent_tool_use_id: null, message: assistant([{ type: "text", text: "Запускаю замер поиска в фоне, а сам пока посмотрю индексы." }, { type: "tool_use", id: call, name: "Bash", input: { command, description: "Замер поиска, 20 прогонов", run_in_background: true } }]) });
-  send({ type: "system", subtype: "task_started", task_id: task, tool_use_id: call, description: "Замер поиска, 20 прогонов", task_type: "local_bash", is_backgrounded: true });
+  send({ type: "assistant", parent_tool_use_id: null, message: assistant([{ type: "text", text: "I am running the search benchmark in the background and looking at the indexes meanwhile." }, { type: "tool_use", id: call, name: "Bash", input: { command, description: "Search benchmark, 20 runs", run_in_background: true } }]) });
+  send({ type: "system", subtype: "task_started", task_id: task, tool_use_id: call, description: "Search benchmark, 20 runs", task_type: "local_bash", is_backgrounded: true });
   const text = `Command running in background with ID: ${task}. Output is being written to: ${output}. You will be notified when it completes.`;
   send({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: call, content: text }] }, tool_use_result: { stdout: "", stderr: "", interrupted: false, backgroundTaskId: task } });
-  send({ type: "system", subtype: "background_tasks_changed", tasks: [{ task_id: task, task_type: "local_bash", description: "Замер поиска, 20 прогонов" }] });
-  send({ type: "assistant", parent_tool_use_id: null, message: assistant([{ type: "text", text: "Замер идёт. Индекс по названию товара есть, по бренду нет: добавлю, когда увижу цифры." }]) });
-  send({ type: "result", subtype: "success", is_error: false, duration_ms: 50_000, duration_api_ms: 41_000, num_turns: 3, result: "Замер идёт.", stop_reason: "end_turn", total_cost_usd: 0, usage: usage(690, 174_000, 16_000, 3_600), modelUsage: {}, permission_denials: [] });
+  send({ type: "system", subtype: "background_tasks_changed", tasks: [{ task_id: task, task_type: "local_bash", description: "Search benchmark, 20 runs" }] });
+  send({ type: "assistant", parent_tool_use_id: null, message: assistant([{ type: "text", text: "The benchmark is running. There is an index on the product name, none on the brand: I will add it once I see the numbers." }]) });
+  send({ type: "result", subtype: "success", is_error: false, duration_ms: 50_000, duration_api_ms: 41_000, num_turns: 3, result: "The benchmark is running.", stop_reason: "end_turn", total_cost_usd: 0, usage: usage(690, 174_000, 16_000, 3_600), modelUsage: {}, permission_denials: [] });
 }
 
 createInterface({ input: process.stdin }).on("line", (line) => {

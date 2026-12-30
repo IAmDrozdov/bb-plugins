@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { experimental_useThread as useThread, useBbNavigate, useRpc, useSettings } from "@get-bb/plugin-sdk/app";
 import { levelName, parseReviewers, type Reviewer } from "./reviewers";
 import type { reviewContract } from "./reviews";
+import { stringsFor } from "./strings";
 
 export const REVIEW_CSS = `
 .composer-ai-review > :last-child { display: flex; align-items: center; gap: 6px; max-width: 100%; padding-inline-end: 6px; }
@@ -52,39 +53,35 @@ function readOff(): string[] {
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function useReviewers(): { reviewers: Reviewer[]; error: string | null } {
-  const text = useSettings().values?.reviewers;
+  const { reviewers: text, language } = useSettings().values ?? {};
   return useMemo(() => {
     try {
-      return { reviewers: parseReviewers(typeof text === "string" ? text : undefined), error: null };
+      return { reviewers: parseReviewers(typeof text === "string" ? text : undefined, stringsFor(language)), error: null };
     } catch (error) {
       return { reviewers: [], error: message(error) };
     }
-  }, [text]);
+  }, [text, language]);
 }
 
 /** In place of the check mark while the review runs. It leaves by itself when the thread stops. */
 function Running({ reviewer: { name, level }, threadId, onDone }: { reviewer: Reviewer; threadId: string; onDone: (threadId: string) => void }) {
   const navigate = useBbNavigate();
+  const words = stringsFor(useSettings().values?.language);
   const { status, thread } = useThread(threadId);
   const done = status === "notFound" || thread?.status === "idle" || thread?.status === "error";
   useEffect(() => {
     if (done) onDone(threadId);
   }, [done, threadId, onDone]);
   return (
-    <button type="button" role="menuitem" tabIndex={-1} aria-label={`Открыть идущее ревью: ${name}`} onClick={() => navigate.toThread(threadId)}>
+    <button type="button" role="menuitem" tabIndex={-1} aria-label={words.openReview(name)} onClick={() => navigate.toThread(threadId)}>
       <i className="composer-ai-dot" />
       <span>
         {name} <small>{levelName(level)}</small>
       </span>
-      <small>Идёт ›</small>
+      <small>{words.runningLink}</small>
     </button>
   );
 }
-
-const models = (count: number) => {
-  const form = new Intl.PluralRules("ru").select(count);
-  return `${count} ${form === "one" ? "модель" : form === "few" ? "модели" : "моделей"}`;
-};
 
 /** The list opens over everything, up from its button. A press outside, Escape and the focus elsewhere close it, the panel stays. */
 function useMenu(panelOpen: boolean) {
@@ -164,6 +161,7 @@ interface Props {
 export function Reviews({ threadId, open, disabled }: Props) {
   const rpc = useRpc<typeof reviewContract>();
   const { reviewers, error } = useReviewers();
+  const words = stringsFor(useSettings().values?.language);
   const [off, setOff] = useState(readOff);
   const [running, setRunning] = useState<ReadonlyMap<string, string>>(new Map());
   const [starting, setStarting] = useState(false);
@@ -194,9 +192,9 @@ export function Reviews({ threadId, open, disabled }: Props) {
     try {
       const { running, failed } = await rpc.call("start", { threadId, reviewers: chosen.map(({ id }) => id) });
       setRunning(new Map(running.map((review) => [review.id, review.threadId])));
-      for (const { id, message } of failed) toast.error(`${reviewers.find((reviewer) => reviewer.id === id)?.name ?? id}: ревью не началось. ${message}`);
+      for (const { id, message } of failed) toast.error(words.reviewerNotStarted(reviewers.find((reviewer) => reviewer.id === id)?.name ?? id, message));
     } catch (reason) {
-      toast.error(`Ревью не началось. ${message(reason)}`);
+      toast.error(words.notStarted(message(reason)));
     } finally {
       setStarting(false);
     }
@@ -205,18 +203,17 @@ export function Reviews({ threadId, open, disabled }: Props) {
   if (error !== null)
     return (
       <div className="composer-ai-row">
-        <span>Ревью</span>
-        <span className="composer-ai-value">Настройка reviewers: {error}</span>
+        <span>{words.review}</span>
+        <span className="composer-ai-value">{words.settingWrong(error)}</span>
       </div>
     );
   if (!some) return null;
   const on = reviewers.filter(({ id }) => !off.includes(id));
-  const more = chosen.length > 0 ? ` · ещё ${chosen.length}` : "";
-  const summary = running.size > 0 ? `Идёт: ${running.size}${more}` : on.length === 0 ? "Выбрать" : on.length === 1 ? on[0]!.name : models(on.length);
+  const summary = running.size > 0 ? words.runningCount(running.size, chosen.length) : on.length === 0 ? words.choose : on.length === 1 ? on[0]!.name : words.models(on.length);
   return (
-    <div role="group" aria-label="Ревью другими моделями">
+    <div role="group" aria-label={words.reviewGroup}>
       <div className="composer-ai-row composer-ai-review">
-        <span>Ревью</span>
+        <span>{words.review}</span>
         <span>
           <button
             ref={menu.trigger}
@@ -224,8 +221,8 @@ export function Reviews({ threadId, open, disabled }: Props) {
             className="composer-ai-models"
             aria-haspopup="menu"
             aria-expanded={menu.open}
-            aria-label={`Модели для ревью: ${summary}`}
-            title={[...reviewers.filter(({ id }) => running.has(id)), ...chosen].map(({ id, name, level }) => `${name} · ${levelName(level)}${running.has(id) ? " · идёт" : ""}`).join("\n")}
+            aria-label={words.reviewModelsAre(summary)}
+            title={[...reviewers.filter(({ id }) => running.has(id)), ...chosen].map(({ id, name, level }) => `${name} · ${levelName(level)}${running.has(id) ? ` · ${words.running}` : ""}`).join("\n")}
             disabled={starting}
             onClick={menu.onClick}
           >
@@ -236,11 +233,11 @@ export function Reviews({ threadId, open, disabled }: Props) {
             </svg>
           </button>
           <button type="button" className="composer-ai-go" disabled={disabled || starting || chosen.length === 0} onClick={() => void start()}>
-            {starting ? "Запускаю…" : "Запустить"}
+            {starting ? words.starting : words.start}
           </button>
         </span>
       </div>
-      <div ref={menu.menu} popover="manual" role="menu" aria-label="Модели для ревью" className="composer-ai-menu">
+      <div ref={menu.menu} popover="manual" role="menu" aria-label={words.reviewModels} className="composer-ai-menu">
         {reviewers.map((reviewer) => {
           const { id, name, level } = reviewer;
           const review = running.get(id);

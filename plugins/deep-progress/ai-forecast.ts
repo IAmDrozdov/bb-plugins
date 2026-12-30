@@ -1,5 +1,9 @@
 import type { Advice } from "./advisor";
 import type { Entry } from "./schema";
+import type { Strings } from "./strings";
+
+/** Between two estimates of one thread: kept by the server, and by the window for its own repeats. */
+export const PAUSE_MS = 120_000;
 
 export function canEstimate(row: Entry) {
   return (
@@ -8,20 +12,21 @@ export function canEstimate(row: Entry) {
     !row.end &&
     !row.estimate &&
     !row.background.length &&
+    !row.workflows &&
     !row.waitingFor.length &&
     !row.questions.length &&
-    row.reason !== "Останавливается"
+    row.reason !== "stopping"
   );
 }
 
 export function stamp(row: Entry) {
-  return JSON.stringify([row.message, row.planAt, row.action, row.reason, row.waitingFor, row.background]);
+  return JSON.stringify([row.message, row.planAt, row.tool, row.action, row.actionFailed, row.reason, row.waitingFor, row.background, row.workflows]);
 }
 
-export function timeLeft(advice: Advice, now: number) {
+export function timeLeft(advice: Advice, now: number, { ai: t }: Strings) {
   if (!advice.range) return null;
   const elapsed = Math.max(0, Math.floor((now - advice.at) / 60000));
   const { min, max } = advice.range;
   if (elapsed >= max) return null;
-  return elapsed < min ? `≈ ${min - elapsed}–${max - elapsed} мин` : `до ${max - elapsed} мин`;
+  return elapsed < min ? t.between(min - elapsed, max - elapsed) : t.upTo(max - elapsed);
 }

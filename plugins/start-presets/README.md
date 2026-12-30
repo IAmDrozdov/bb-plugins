@@ -18,7 +18,7 @@ Settings → Installed plugins → Start Presets → «Пресеты (JSON)». 
     {
       "project": "~/work/mono",
       "presets": [
-        { "label": "Задача", "command": "/solve-task" },
+        { "label": "Задача", "command": "/build" },
         { "label": "Вопрос", "command": "", "permissionMode": "auto" }
       ]
     }

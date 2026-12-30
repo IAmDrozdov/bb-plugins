@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { joinPath, readFlow } from "../flow";
+import { joinPath, readFlow, withoutEndSlashes } from "../flow";
+import { parseShell } from "../shell";
 import type { Flow } from "../shared";
 
 const read = (command: string, cwd: string | null = "/repo") => readFlow(command, { cwd, env: { BB_THREAD_STORAGE: "/bb/thr_1" } });
@@ -97,6 +98,10 @@ describe("readFlow", () => {
     expect(read("mkdir -p x && sh a.sh & sleep 1").steps.map((step) => step.background)).toEqual([true, true, false]);
   });
 
+  it("leaves the words for emptying a file to the interface", () => {
+    expect(read(": > a.log; sh a.sh >> a.log").steps[0]!.stages).toEqual([{ program: ":", text: "" }]);
+  });
+
   it("gives devices no node", () => {
     expect(read("python3 x.py < /dev/null > /dev/null 2>&1 | tee /dev/null").files.map((file) => file.label)).toEqual(["x.py"]);
   });
@@ -110,6 +115,30 @@ describe("readFlow", () => {
     expect(read(loops(2)).parsed).toBe(true);
     // A variable that doubles on every line stops being known instead of filling the memory.
     expect(read("a=xxxxxxxxxx; " + "a=$a$a; ".repeat(60) + "cat $a.txt").files).toEqual([]);
+  });
+});
+
+describe("long runs of one character", () => {
+  const quick = (run: () => void) => {
+    const from = performance.now();
+    run();
+    return performance.now() - from;
+  };
+
+  it("takes 400,000 of them in under 200 ms", () => {
+    const many = (char: string) => char.repeat(400_000);
+    expect(quick(() => expect(withoutEndSlashes(`${many("/")}x`)).toHaveLength(400_001))).toBeLessThan(200);
+    expect(withoutEndSlashes(`a${many("/")}`)).toBe("a");
+    for (const char of [" ", "\t"]) {
+      const command = `if true${many(char)}&& false; then echo; fi`;
+      expect(quick(() => parseShell(command)), JSON.stringify(char)).toBeLessThan(200);
+    }
+    for (const char of ["/", " ", ";", "a"]) expect(quick(() => read(`cat ${many(char)}x`)), char).toBeLessThan(200);
+  });
+
+  it("reads the longest command it takes apart as quickly", () => {
+    const slashes = "/".repeat(199_000);
+    for (const command of [`cat ${slashes}x`, `echo 1 > ${slashes}x`, `${slashes}x 1`]) expect(quick(() => expect(read(command).parsed).toBe(true)), command.slice(0, 12)).toBeLessThan(200);
   });
 });
 

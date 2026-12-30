@@ -9,10 +9,10 @@ function panes() {
       <div data-thread-header-rows=""><span id="marker-left" hidden></span></div>
       <div data-thread-window="">
         <section aria-label="Background commands">
-          <div aria-label="Background command: Счётчик">
+          <div aria-label="Background command: Counter">
             <span>Running background command:</span>
-            <span class="min-w-0 truncate" title="Счётчик">Счётчик</span>
-            <button aria-label="Stop background command: Счётчик">Stop</button>
+            <span class="min-w-0 truncate" title="Counter">Counter</span>
+            <button aria-label="Stop background command: Counter">Stop</button>
           </div>
         </section>
       </div>
@@ -44,8 +44,8 @@ describe("links in the card above the composer", () => {
 
   it("links a task's name, and only in its own pane", () => {
     const left = document.getElementById("left")!;
-    expect(linkTaskNames(left, [task("c1", "Счётчик", 1)])).toBe(1);
-    const name = left.querySelector<HTMLElement>('[title="Счётчик"]')!;
+    expect(linkTaskNames(left, [task("c1", "Counter", 1)])).toBe(1);
+    const name = left.querySelector<HTMLElement>('[title="Counter"]')!;
     expect(name.getAttribute(LINK_ATTR)).toBe("c1");
     expect(name.getAttribute("role")).toBe("link");
     expect(name.tabIndex).toBe(0);

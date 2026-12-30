@@ -4,8 +4,10 @@ Press harder on a thread in the sidebar, until the trackpad clicks a second time
 mouse. It is the same menu as under ••• and on a right click. An ordinary click opens the thread as before.
 
 Needs a Mac with a Force Touch trackpad that runs the bb server, and **Force Click** switched on in System Settings →
-Trackpad. On other systems the plugin does nothing. On a Mac without such a trackpad turn it off:
-`bb plugin disable force-click`.
+Trackpad. On other systems the plugin does nothing. On a Mac without such a trackpad it builds nothing and `bb plugin list`
+says so: turn it off with `bb plugin disable force-click`.
+
+<img src="screenshots/menu.png" width="420" alt="The menu of a thread">
 
 ## Set up
 

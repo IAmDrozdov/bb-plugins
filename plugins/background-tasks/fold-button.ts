@@ -1,5 +1,7 @@
 // The chevron after a thread's title in bb's row, for a thread bb gives none.
 // A plain DOM node: its events have to stop before bb's React root sees them.
+import type { Strings } from "./strings";
+
 const SVG = "http://www.w3.org/2000/svg";
 const SWALLOWED = ["pointerdown", "mousedown", "touchstart", "keydown", "dblclick"];
 
@@ -26,9 +28,9 @@ export function placeFold(row: HTMLElement, onToggle: () => void) {
   title.setAttribute("data-bbt-title", "");
   title.parentElement.append(button);
   return {
-    update(folded: boolean) {
+    update(folded: boolean, t: Strings) {
       button.setAttribute("aria-expanded", String(!folded));
-      button.setAttribute("aria-label", folded ? "Показать фоновые задачи" : "Свернуть фоновые задачи");
+      button.setAttribute("aria-label", folded ? t.showRows : t.hideRows);
       // bb's own rule for its chevron: always there when folded, otherwise only on a hovered or focused row.
       button.className = folded ? "" : "bb-sidebar-hover-actions bb-sidebar-hover-actions-collapse";
       if (folded) button.removeAttribute("data-sidebar-hover-actions-mobile");

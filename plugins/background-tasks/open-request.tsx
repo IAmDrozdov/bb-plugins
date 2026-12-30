@@ -10,9 +10,12 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
 import type { rpcContract } from "./server";
+import type { Language } from "./strings";
 import { LINK_ATTR, LINK_CSS, linkOf, linkTaskNames, paneOf, touchesCard, unlinkAll, type LinkTarget } from "./strip-links";
+import { useStrings } from "./use-strings";
 
-export const TASK_TAB = { id: "task", context: { kind: "thread" }, availability: "action" } as const;
+/** bb fixes a tab's title when it is registered, so the task tab is registered once for each language. */
+export const taskTab = (language: Language) => ({ id: language === "en" ? "task" : `task-${language}`, context: { kind: "thread" }, availability: "action" }) as const;
 
 export interface OpenRequest {
   threadId: string;
@@ -72,6 +75,7 @@ export const tabTitle = (description: string) => (description.length > 40 ? desc
 /** Renders nothing visible; opens task tabs in this thread's side panel. */
 export function TaskTabOpener({ threadId }: ExperimentalThreadHeaderRowProps) {
   const panel = experimental_useAppPanel();
+  const t = useStrings();
   const marker = useRef<HTMLSpanElement>(null);
   const [mountedAt] = useState(() => Date.now());
   const current = useSyncExternalStore(subscribe, () => pending, () => null);
@@ -80,8 +84,8 @@ export function TaskTabOpener({ threadId }: ExperimentalThreadHeaderRowProps) {
   const open = (itemId: string, title: string) => {
     stop.current();
     stop.current = openWhenReady(
-      () => panel.openTab({ tab: TASK_TAB, params: { threadId, itemId }, title: tabTitle(title) }),
-      () => toast.error("Не удалось открыть вкладку задачи в этом треде."),
+      () => panel.openTab({ tab: taskTab(t.language), params: { threadId, itemId }, title: tabTitle(title) }),
+      () => toast.error(t.tabNotOpened),
     );
   };
   const openRef = useRef(open);

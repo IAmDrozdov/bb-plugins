@@ -6,7 +6,9 @@ import { boardOf, emptyOutput, isLeftRunning, LIVE_MS, outputNote, pickOutput, p
 import { FollowTail } from "./follow-tail";
 import { AnimatedHeight, EASE, useNow } from "./motion";
 import type { FileFact, Flow, FlowFile, TaskDetail } from "./shared";
+import type { Strings } from "./strings";
 import { cleanTerminalText, formatBytes, type OutputBuffer, type ShownText } from "./text";
+import { useStrings } from "./use-strings";
 
 /** From this width the board has three columns and both texts are open side by side. */
 const WIDE_PX = 760;
@@ -119,6 +121,7 @@ interface FlowViewProps {
 }
 
 export function FlowView(props: FlowViewProps) {
+  const t = useStrings();
   const { flow, board, picks, setSource, setOutput } = props;
   const root = useRef<HTMLDivElement>(null);
   const { width, height } = useSize(root);
@@ -139,8 +142,8 @@ export function FlowView(props: FlowViewProps) {
     setNarrowSide("output");
   };
   const sourceId = picks.source.kind === "file" ? picks.source.file : null;
-  const sourceLabel = sourceId === null ? "Команда" :
-    flow.steps.some(step => step.scripts.includes(sourceId)) ? "Скрипт" : "Вход";
+  const sourceLabel = sourceId === null ? t.command :
+    flow.steps.some(step => step.scripts.includes(sourceId)) ? t.script : t.input;
   const sourcePane = <SourcePane key="source" {...props} />;
   const outputPane = <OutputPane key="output" {...props} />;
   return (
@@ -152,8 +155,8 @@ export function FlowView(props: FlowViewProps) {
             {!wide && (
               <button type="button" className={cn("flex w-full items-center gap-2 rounded-md py-1 text-xs text-muted-foreground hover:text-foreground pointer-coarse:min-h-11", focusRing)}
                 aria-expanded={diagram} onClick={() => setDiagram(!diagram)}>
-                <span aria-hidden>{diagram ? "⌄" : "›"}</span>Схема команды
-                <span className="ml-auto tabular-nums">Файлов · {board.sources.length + board.outputs.length}</span>
+                <span aria-hidden>{diagram ? "⌄" : "›"}</span>{t.diagram}
+                <span className="ml-auto tabular-nums">{t.fileCount(board.sources.length + board.outputs.length)}</span>
               </button>
             )}
             <AnimatedHeight collapsed={!wide && !diagram} limit={wide ? (overflows ? (unfolded ? Math.round(height * UNFOLDED_SHARE) : limit) : undefined) : limit}
@@ -169,7 +172,7 @@ export function FlowView(props: FlowViewProps) {
                 onClick={() => setUnfolded((value) => !value)}
                 className={cn("absolute bottom-2 left-1/2 -translate-x-1/2 cursor-pointer rounded-full border border-border bg-background px-2.5 py-1 text-xs text-foreground shadow-sm hover:border-foreground/25", focusRing)}
               >
-                {unfolded ? "Свернуть схему" : "Развернуть схему"}
+                {unfolded ? t.collapseDiagram : t.expandDiagram}
               </button>
             ) : null}
           </div>
@@ -184,7 +187,7 @@ export function FlowView(props: FlowViewProps) {
                 value={narrowSide}
                 onChange={setNarrowSide}
                 options={[
-                  { value: "output", label: "Вывод" },
+                  { value: "output", label: t.output },
                   { value: "source", label: sourceLabel },
                 ]}
               />
@@ -194,7 +197,7 @@ export function FlowView(props: FlowViewProps) {
           )}
         </>
       )}
-      <span className="sr-only">{`Шагов: ${board.steps.length}, файлов: ${board.sources.length + board.outputs.length}`}</span>
+      <span className="sr-only">{t.diagramSummary(board.steps.length, board.sources.length + board.outputs.length)}</span>
     </div>
   );
 }
@@ -204,14 +207,15 @@ function PickFile({ board, side, picks, source, output }: Pick<FlowViewProps, "b
   source: (pick: SourcePick) => void;
   output: (pick: OutputPick) => void;
 }) {
+  const t = useStrings();
   const input = side === "source";
   const files = input ? board.sources : board.outputs;
   const pick = picks[side];
-  const alternative = input ? "Команда" : board.terminal !== null ? "Вывод задачи" : null;
+  const alternative = input ? t.command : board.terminal !== null ? t.taskOutput : null;
   const singleFile = input ? pick.kind === "file" : alternative === null;
   if (!files.length || (files.length === 1 && singleFile)) return null;
   return (
-    <select aria-label={input ? "Выбрать вход" : "Выбрать вывод"}
+    <select aria-label={input ? t.chooseInput : t.chooseOutput}
       className="min-w-0 shrink-0 rounded-md border border-border bg-background px-2 py-1 text-xs pointer-coarse:min-h-11 pointer-coarse:text-base"
       value={pick.kind === "file" ? pick.file : ""}
       onChange={({ target: { value } }) => {
@@ -225,9 +229,10 @@ function PickFile({ board, side, picks, source, output }: Pick<FlowViewProps, "b
 }
 
 function Segments<T extends string>({ value, onChange, options }: { value: T; onChange: (value: T) => void; options: { value: T; label: string }[] }) {
+  const t = useStrings();
   const index = options.findIndex((option) => option.value === value);
   return (
-    <div role="group" aria-label="Что показать" className="relative grid shrink-0 grid-cols-2 rounded-lg bg-muted p-0.5">
+    <div role="group" aria-label={t.whatToShow} className="relative grid shrink-0 grid-cols-2 rounded-lg bg-muted p-0.5">
       <span
         aria-hidden="true"
         className="absolute inset-y-0.5 left-0.5 w-[calc(50%-2px)] rounded-md bg-background shadow-sm transition-transform duration-300 motion-reduce:transition-none"
@@ -258,15 +263,16 @@ interface BoardViewProps extends FlowViewProps {
   onOutput: (pick: OutputPick) => void;
 }
 
-function terminalNote(buffer: OutputBuffer, read: OutputRead, running: boolean, live: boolean): Note {
-  if (read === "unread") return { tone: "faint", text: "не прочитан" };
-  if (read === "missing" && !running) return { tone: "faint", text: "уже удалён" };
-  if (buffer.text === "") return { tone: "faint", text: "пусто" };
-  const size = buffer.trimmed ? "показан конец" : formatBytes(new TextEncoder().encode(buffer.text).length);
-  return live ? { tone: "live", text: `${size} · пишется` } : { tone: "plain", text: size };
+function terminalNote(buffer: OutputBuffer, read: OutputRead, running: boolean, live: boolean, t: Strings): Note {
+  if (read === "unread") return { tone: "faint", text: t.notRead };
+  if (read === "missing" && !running) return { tone: "faint", text: t.deleted };
+  if (buffer.text === "") return { tone: "faint", text: t.empty };
+  const size = buffer.trimmed ? t.tailShown : formatBytes(new TextEncoder().encode(buffer.text).length, t);
+  return live ? { tone: "live", text: t.writing(size) } : { tone: "plain", text: size };
 }
 
 function BoardView({ flow, board, picks, task, facts, factsAt, terminal, terminalRead, printedAt, wide, active, onSource, onOutput }: BoardViewProps) {
+  const t = useStrings();
   const now = useNow();
   const waited = Math.max(0, now - factsAt);
   const nodes = useRef(new Map<NodeKey, HTMLElement>());
@@ -279,10 +285,10 @@ function BoardView({ flow, board, picks, task, facts, factsAt, terminal, termina
   const sourceKey: NodeKey | null = active === "output" ? null : picks.source.kind === "file" ? `file:${picks.source.file}` : picks.source.step === null ? null : `step:${picks.source.step}`;
   const outputKey: NodeKey | null = active === "source" ? null : picks.output.kind === "file" ? `file:${picks.output.file}` : "terminal";
   const notes = new Map<NodeKey, Note>();
-  for (const { file } of board.sources) notes.set(`file:${file.id}`, sourceNote(flow, file, facts[file.id], task));
-  for (const { file } of board.outputs) notes.set(`file:${file.id}`, outputNote(file, facts[file.id], task, waited, isLeftRunning(flow, file.id)));
+  for (const { file } of board.sources) notes.set(`file:${file.id}`, sourceNote(flow, file, facts[file.id], task, t));
+  for (const { file } of board.outputs) notes.set(`file:${file.id}`, outputNote(file, facts[file.id], task, waited, t, isLeftRunning(flow, file.id)));
   const running = task.state === "running";
-  notes.set("terminal", terminalNote(terminal, terminalRead, running, running && printedAt !== null && now - printedAt < LIVE_MS));
+  notes.set("terminal", terminalNote(terminal, terminalRead, running, running && printedAt !== null && now - printedAt < LIVE_MS, t));
   const hasSources = board.sources.length > 0;
 
   const fileNode = (file: FlowFile, side: "source" | "output") => {
@@ -294,7 +300,7 @@ function BoardView({ flow, board, picks, task, facts, factsAt, terminal, termina
         key={key}
         refer={keep(key)}
         glyph={facts[file.id]?.status === "hidden" ? "lock" : script ? "script" : side === "output" || /\.(log|txt|out)$/i.test(file.label) ? "log" : "data"}
-        label={file.inline === null ? file.label : `код для ${file.label}`}
+        label={file.inline === null ? file.label : t.codeFor(file.label)}
         title={facts[file.id]?.shown ?? file.path ?? file.label}
         note={notes.get(key)!}
         selected={key === sourceKey || key === outputKey}
@@ -309,8 +315,8 @@ function BoardView({ flow, board, picks, task, facts, factsAt, terminal, termina
       key="terminal"
       refer={keep("terminal")}
       glyph="terminal"
-      label="Вывод задачи"
-      title="То, что команда печатает сама, без перенаправления в файл"
+      label={t.taskOutput}
+      title={t.taskOutputHint}
       note={notes.get("terminal")!}
       selected={outputKey === "terminal"}
       onPoint={(on) => setPointed(on ? "terminal" : null)}
@@ -408,7 +414,9 @@ function Turn({ way }: { way: "in" | "out" }) {
 const JOINER = { then: "", and: "&&", or: "||" } as const;
 
 function StepCard({ refer, step, quiet, first, selected, onSelect, onPoint }: NodeProps & { step: Flow["steps"][number]; quiet: boolean; first: boolean }) {
+  const t = useStrings();
   const [head, ...rest] = step.stages;
+  const textOf = ({ program, text }: Flow["steps"][number]["stages"][number]) => (program === ":" && text === "" ? t.clearFile : text);
   const glyph: Glyph | null = step.kind === "loop" ? "loop" : step.kind === "branch" ? "branch" : null;
   const joiner = first ? "" : JOINER[step.joiner];
   return (
@@ -416,27 +424,27 @@ function StepCard({ refer, step, quiet, first, selected, onSelect, onPoint }: No
       ref={refer}
       type="button"
       aria-pressed={selected}
-      title="Показать это место в команде"
+      title={t.showStep}
       onClick={onSelect}
       {...pointing(onPoint)}
       className={cn("flex min-w-0 items-center gap-2 rounded-xl px-3", quiet ? "max-w-full self-start py-1" : "w-full py-2", selectable(selected), quiet && !selected && "border-transparent bg-transparent shadow-none")}
     >
       {joiner === "" ? null : (
-        <span className="shrink-0 font-mono text-[11px] text-muted-foreground/70" title={step.joiner === "and" ? "Если предыдущий шаг удался" : "Если предыдущий шаг не удался"}>
+        <span className="shrink-0 font-mono text-[11px] text-muted-foreground/70" title={step.joiner === "and" ? t.ifSucceeded : t.ifFailed}>
           {joiner}
         </span>
       )}
       {glyph === null ? null : <Mark glyph={glyph} className="text-muted-foreground" />}
       <span className={cn("min-w-0 flex-1 break-words font-mono text-xs leading-5", quiet ? "line-clamp-1 text-muted-foreground" : "line-clamp-2 text-foreground")}>
-        {head!.text}
+        {textOf(head!)}
         {rest.map((stage, index) => (
           <span key={index} className="text-muted-foreground">
             {" | "}
-            {stage.text}
+            {textOf(stage)}
           </span>
         ))}
       </span>
-      {step.background ? <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">в фоне</span> : null}
+      {step.background ? <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{t.inBackground}</span> : null}
     </button>
   );
 }
@@ -566,11 +574,12 @@ const Message = ({ children }: { children: ReactNode }) => <p className="bbt-pan
 const NoteText = ({ note }: { note: Note }) => <span className={cn("shrink-0 text-xs tabular-nums", TONE[note.tone])}>{note.text}</span>;
 
 function FileTitle({ file, fact, hostId }: { file: FlowFile; fact: FileFact | null | undefined; hostId: string | null }) {
+  const t = useStrings();
   const shown = fact?.shown ?? file.path ?? file.label;
-  const [copy, setCopy] = useState("");
+  const [copy, setCopy] = useState<"copied" | "notCopied" | null>(null);
   useEffect(() => {
-    if (!copy) return;
-    const timeout = setTimeout(() => setCopy(""), 1600);
+    if (copy === null) return;
+    const timeout = setTimeout(() => setCopy(null), 1600);
     return () => clearTimeout(timeout);
   }, [copy]);
   const text = <span className="truncate font-medium text-foreground">{file.label}</span>;
@@ -579,20 +588,20 @@ function FileTitle({ file, fact, hostId }: { file: FlowFile; fact: FileFact | nu
   const copyPath = async () => {
     try {
       await experimental_copyToClipboard({ text: path });
-      setCopy("Скопировано");
+      setCopy("copied");
     } catch {
-      setCopy("Не удалось скопировать");
+      setCopy("notCopied");
     }
   };
   return (
     <span className="flex min-w-0 items-center gap-1">
-      <FileLink target={{ kind: "host", hostId, path }} title={`Открыть ${shown}`} className={cn("flex min-w-0 rounded underline-offset-2 hover:underline", focusRing)}>
+      <FileLink target={{ kind: "host", hostId, path }} title={t.open(shown)} className={cn("flex min-w-0 rounded underline-offset-2 hover:underline", focusRing)}>
         {text}
       </FileLink>
-      <button type="button" title={copy || `Скопировать путь · ${shown}`} aria-label="Скопировать путь" onClick={copyPath}
+      <button type="button" title={copy === null ? t.copyPathOf(shown) : t[copy]} aria-label={t.copyPath} onClick={copyPath}
         className={cn("grid size-7 shrink-0 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground pointer-coarse:size-11", focusRing)}>
-        <span aria-live="polite" className="sr-only">{copy}</span>
-        {copy ? <span aria-hidden>{copy === "Скопировано" ? "✓" : "!"}</span> : (
+        <span aria-live="polite" className="sr-only">{copy === null ? "" : t[copy]}</span>
+        {copy !== null ? <span aria-hidden>{copy === "copied" ? "✓" : "!"}</span> : (
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden>
             <rect x="5.5" y="5.5" width="9" height="9" rx="2" />
             <path d="M3.5 10.5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2" />
@@ -604,18 +613,19 @@ function FileTitle({ file, fact, hostId }: { file: FlowFile; fact: FileFact | nu
 }
 
 function SourcePane(props: FlowViewProps) {
+  const t = useStrings();
   const { flow, picks, facts, hostId, task } = props;
   if (picks.source.kind === "command") return <CommandPane flow={flow} step={picks.source.step} />;
   const file = flow.files[picks.source.file]!;
   if (file.inline !== null) {
     return (
-      <Pane glyph="script" label="Код из команды" title={<span className="font-medium">Код для {file.label}</span>} meta={<NoteText note={sourceNote(flow, file, null, task)} />}>
+      <Pane glyph="script" label={t.codeFromCommand} title={<span className="font-medium">{t.codeForTitle(file.label)}</span>} meta={<NoteText note={sourceNote(flow, file, null, task, t)} />}>
         <Code key={file.id} content={file.inline.text} path={`inline.${EXTENSION[file.inline.language] ?? "txt"}`} />
       </Pane>
     );
   }
   return (
-    <Pane glyph={flow.steps.some((step) => step.scripts.includes(file.id)) ? "script" : wantMode(flow, file.id) === "whole" ? "data" : "log"} label={`Файл ${file.label}`} title={<FileTitle file={file} fact={facts[file.id]} hostId={hostId} />} meta={<NoteText note={sourceNote(flow, file, facts[file.id], task)} />}>
+    <Pane glyph={flow.steps.some((step) => step.scripts.includes(file.id)) ? "script" : wantMode(flow, file.id) === "whole" ? "data" : "log"} label={t.file(file.label)} title={<FileTitle file={file} fact={facts[file.id]} hostId={hostId} />} meta={<NoteText note={sourceNote(flow, file, facts[file.id], task, t)} />}>
       <FileBody {...props} file={file} />
     </Pane>
   );
@@ -625,43 +635,46 @@ const EXTENSION: Record<string, string> = { python: "py", javascript: "js", type
 
 function OutputPane(props: FlowViewProps) {
   const { flow, board, picks, facts, factsAt, hostId, task, terminal, terminalRead } = props;
+  const t = useStrings();
   const now = useNow();
   if (picks.output.kind === "terminal") {
     const written = board.outputs.filter(({ file }) => flow.steps.some((step) => step.writes.some((write) => write.file === file.id && write.stream !== "err")));
     const elsewhere = terminalRead === "found" && written.length > 0;
-    const empty = elsewhere ? `Здесь пусто: команда пишет в ${written.map(({ file }) => file.label).join(", ")}.` : emptyOutput(terminalRead, task.state === "running");
+    const empty = elsewhere ? t.outputElsewhere(written.map(({ file }) => file.label).join(", ")) : emptyOutput(terminalRead, task.state === "running", t);
     return (
-      <Pane glyph="terminal" label="Вывод задачи" title={<span className="font-medium">Вывод задачи</span>}>
-        <Tail key="terminal" buffer={terminal} empty={empty} label="Вывод задачи" />
+      <Pane glyph="terminal" label={t.taskOutput} title={<span className="font-medium">{t.taskOutput}</span>}>
+        <Tail key="terminal" buffer={terminal} empty={empty} label={t.taskOutput} />
       </Pane>
     );
   }
   const file = flow.files[picks.output.file]!;
   return (
-    <Pane glyph="log" label={`Файл ${file.label}`} title={<FileTitle file={file} fact={facts[file.id]} hostId={hostId} />} meta={<NoteText note={outputNote(file, facts[file.id], task, Math.max(0, now - factsAt), isLeftRunning(flow, file.id))} />}>
+    <Pane glyph="log" label={t.file(file.label)} title={<FileTitle file={file} fact={facts[file.id]} hostId={hostId} />} meta={<NoteText note={outputNote(file, facts[file.id], task, Math.max(0, now - factsAt), t, isLeftRunning(flow, file.id))} />}>
       <FileBody {...props} file={file} />
     </Pane>
   );
 }
 
 function FileBody({ flow, facts, texts, task, file }: FlowViewProps & { file: FlowFile }) {
+  const t = useStrings();
   const fact = facts[file.id];
   const text = texts.get(file.id);
-  if (file.path === null) return <Message>Путь к файлу по тексту команды не узнать, поэтому открыть его отсюда нельзя.</Message>;
-  if (fact === null || fact === undefined) return <Message>Загружаю…</Message>;
-  if (fact.status === "missing") return <Message>{task.state === "running" ? "Файла ещё нет: команда до него не дошла." : "Файла нет: его не создали или уже удалили."}</Message>;
-  if (fact.status === "hidden") return <Message>Похоже на секрет, поэтому текст не читается.</Message>;
-  if (fact.status === "binary") return <Message>Двоичный файл. Его можно открыть по ссылке в заголовке.</Message>;
-  if (fact.status === "other") return <Message>Это не обычный файл.</Message>;
-  if (text === undefined) return <Message>Загружаю…</Message>;
-  if (text.mode === "tail") return <Tail key={file.id} buffer={text.buffer} empty="Файл пуст." label={`Текст файла ${file.label}`} />;
-  if (text.text === "") return <Message>Файл пуст.</Message>;
-  return <Code key={file.id} content={text.text} path={flow.files[file.id]!.label} note={text.truncated ? "Показано начало файла." : undefined} />;
+  if (file.path === null) return <Message>{t.noPath}</Message>;
+  if (fact === null || fact === undefined) return <Message>{t.loading}</Message>;
+  if (fact.status === "missing") return <Message>{task.state === "running" ? t.fileNotYet : t.fileMissing}</Message>;
+  if (fact.status === "hidden") return <Message>{t.secretUnread}</Message>;
+  if (fact.status === "binary") return <Message>{t.binary}</Message>;
+  if (fact.status === "other") return <Message>{t.notRegularFile}</Message>;
+  if (text === undefined) return <Message>{t.loading}</Message>;
+  if (text.mode === "tail") return <Tail key={file.id} buffer={text.buffer} empty={t.fileEmpty} label={t.textOfFile(file.label)} />;
+  if (text.text === "") return <Message>{t.fileEmpty}</Message>;
+  return <Code key={file.id} content={text.text} path={flow.files[file.id]!.label} note={text.truncated ? t.startShown : undefined} />;
 }
 
 function Code({ content, path, note }: { content: string; path: string; note?: string }) {
+  const t = useStrings();
   return (
-    <div className="bbt-pane min-h-0 flex-1 overflow-auto text-xs" tabIndex={0} aria-label={`Текст ${path}`}>
+    <div className="bbt-pane min-h-0 flex-1 overflow-auto text-xs" tabIndex={0} aria-label={t.textOf(path)}>
       <SourceCode content={content} path={path} overflow="wrap" />
       {note === undefined ? null : <p className="px-3 py-2 text-xs text-muted-foreground">{note}</p>}
     </div>
@@ -669,10 +682,11 @@ function Code({ content, path, note }: { content: string; path: string; note?: s
 }
 
 function Tail({ buffer, empty, label }: { buffer: OutputBuffer; empty: string; label: string }) {
+  const t = useStrings();
   const text = useMemo(() => cleanTerminalText(buffer.text), [buffer.text]);
   return (
     <FollowTail version={buffer.revision} label={label} bare>
-      {buffer.trimmed ? <p className="px-3 pt-2 text-xs text-muted-foreground">Показан конец.</p> : null}
+      {buffer.trimmed ? <p className="px-3 pt-2 text-xs text-muted-foreground">{t.endShown}</p> : null}
       {text === "" ? <Message>{empty}</Message> : <pre className="bbt-pane whitespace-pre-wrap break-words px-3 py-2.5 font-mono text-xs leading-5 text-foreground">{text}</pre>}
     </FollowTail>
   );
@@ -680,6 +694,7 @@ function Tail({ buffer, empty, label }: { buffer: OutputBuffer; empty: string; l
 
 /** The whole command, with the chosen step marked and in view. */
 function CommandPane({ flow, step }: { flow: Flow; step: number | null }) {
+  const t = useStrings();
   const box = useRef<HTMLDivElement>(null);
   const mark = useRef<HTMLElement>(null);
   const chosen = step === null ? null : (flow.steps[step] ?? null);
@@ -690,8 +705,8 @@ function CommandPane({ flow, step }: { flow: Flow; step: number | null }) {
     box.current.scrollTop += inner.top - outer.top - 12;
   }, [step]);
   return (
-    <Pane glyph="terminal" label="Команда" title={<span className="font-medium">Команда</span>}>
-      <div ref={box} className="min-h-0 flex-1 overflow-auto" tabIndex={0} aria-label="Текст команды">
+    <Pane glyph="terminal" label={t.command} title={<span className="font-medium">{t.command}</span>}>
+      <div ref={box} className="min-h-0 flex-1 overflow-auto" tabIndex={0} aria-label={t.commandText}>
         <pre className="bbt-pane whitespace-pre-wrap break-words px-3 py-2.5 font-mono text-xs leading-5 text-foreground">
           {chosen === null ? (
             flow.command

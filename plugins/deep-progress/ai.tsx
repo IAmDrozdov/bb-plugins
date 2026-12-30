@@ -1,27 +1,23 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import type { Advice } from "./advisor";
-import { canEstimate, stamp, timeLeft } from "./ai-forecast";
+import { canEstimate, PAUSE_MS, stamp, timeLeft } from "./ai-forecast";
 import type { Entry } from "./schema";
 import type { rpcContract } from "./server";
 import { AnimatedHeight } from "./motion";
+import type { Strings } from "./strings";
+import { clock } from "./view";
+import { useWords } from "./words";
 import "./ai.css";
-
-const errors = {
-  busy: "Уже идут две оценки. Повтори чуть позже.",
-  changed: "Состояние треда изменилось. Обнови данные.",
-  missing: "На сервере bb не найден Claude Code.",
-  timeout: "Claude не успел ответить. Попробуй ещё раз.",
-  invalid: "Не удалось разобрать ответ Claude. Попробуй ещё раз.",
-  failed: "Claude не ответил. Проверь вход в Claude Code и доступный лимит.",
-};
 
 type Review = {
   turn: string;
   stamp: string;
   busy: boolean;
   advice?: Advice;
-  error?: string;
+  error?: keyof Strings["ai"]["errors"] | "offline";
+  /** The server refused: Claude can be asked about this thread again from this time on. */
+  until?: number;
 };
 
 function turn(row: Entry) {
@@ -65,24 +61,30 @@ export function Advisor({ target, children }: { target: string | null; children:
     const key = turn(row);
     if (!target || document.hidden || row.stale || pending.current.has(key)) return;
     pending.current.add(key);
-    const review = { turn: key, stamp: stamp(row), busy: true, advice: get(row)?.advice };
+    const before = get(row);
+    const review = { turn: key, stamp: stamp(row), busy: true, advice: before?.advice };
     setReviews((previous) => new Map(previous).set(row.id, review));
     let result: Review;
+    let pause = PAUSE_MS;
     try {
       const response = await rpc.call("advise", {
         threadId: row.id,
         start: row.start,
         working: row.state === "working",
       });
+      if ("wait" in response) pause = response.wait * 1000;
       result =
         "advice" in response
           ? { ...review, busy: false, advice: response.advice }
-          : { ...review, busy: false, error: errors[response.error] };
+          : "wait" in response
+            ? // The estimate on screen is still the old one, so the old stamp stays and the auto refresh tries again.
+              { ...review, busy: false, stamp: before?.stamp ?? review.stamp, until: Date.now() + pause }
+            : { ...review, busy: false, error: response.error };
     } catch {
-      result = { ...review, busy: false, error: "Нет связи с плагином. Повтори запрос." };
+      result = { ...review, busy: false, error: "offline" };
     } finally {
       pending.current.delete(key);
-      next.current = Date.now() + 120_000;
+      next.current = Date.now() + pause;
     }
     if (result.error) toggle((current) => (current === key ? null : current));
     setReviews((previous) =>
@@ -98,28 +100,30 @@ export function Advisor({ target, children }: { target: string | null; children:
 }
 
 function useReview(row: Entry) {
+  const t = useWords();
   const context = useContext(Context)!;
   const now = useContext(AiTime);
   const review = context.get(row);
   const advice = review?.advice;
   const enabled = now !== null && !row.stale && !row.deferred && row.state !== "unknown";
   const active = enabled && canEstimate(row);
-  const left = active && advice ? timeLeft(advice, now) : null;
-  return { ...context, review, advice, enabled, active, left, now };
+  const left = active && advice ? timeLeft(advice, now, t) : null;
+  return { ...context, t: t.ai, review, advice, enabled, active, left, now };
 }
 
 export function AiShortcut({ row, expand }: { row: Entry; expand: () => void }) {
-  const { review, active, left, advice } = useReview(row);
+  const { t, review, active, left, advice } = useReview(row);
   if (!active) return null;
   return (
     <button className="dp-ai-link" onClick={expand}>
-      {review?.busy ? "AI оценивает…" : left ? `AI · ${left}` : advice ? "Оценка AI" : "Оценить с AI"}
+      {review?.busy ? t.short.busy : left ? `AI · ${left}` : advice ? t.short.ready : t.short.ask}
     </button>
   );
 }
 
 export function AiPanel({ row, readiness = false }: { row: Entry; readiness?: boolean }) {
-  const { review, advice, enabled, active, left, auto, toggle, request, refresh, clear, now } =
+  const words = useWords();
+  const { t, review, advice, enabled, active, left, auto, toggle, request, refresh, clear, now } =
     useReview(row);
   const key = turn(row);
   const changed = review && review.stamp !== stamp(row);
@@ -136,41 +140,41 @@ export function AiPanel({ row, readiness = false }: { row: Entry; readiness?: bo
               <div className="dp-ai-title">
                 <strong>
                   {left
-                    ? `Осталось ${left}`
+                    ? t.left(left)
                     : active
                       ? advice.range
-                        ? "Оценка устарела"
-                        : "Срок пока неизвестен"
-                      : "Разбор готовности"}
+                        ? t.expired
+                        : t.unknown
+                      : t.review}
                 </strong>
-                <span>AI · {advice.confidence === "medium" ? "средняя" : "низкая"} уверенность</span>
-                <time>
-                  {new Date(advice.at).toLocaleTimeString("ru", { hour: "2-digit", minute: "2-digit" })}
-                </time>
+                <span>{t.confidence[advice.confidence]}</span>
+                <time>{clock(advice.at, words)}</time>
               </div>
               <div>{advice.assessment}</div>
               {advice.steps.map((step, index) => (
                 <div className="dp-ai-step" key={index}>
-                  <span>{{ done: "Сделано", current: "Сейчас", next: "Далее" }[step.status]}</span>
+                  <span>{t.steps[step.status]}</span>
                   {step.text}
                 </div>
               ))}
-              {advice.limited && <small>AI видел только часть данных.</small>}
-              {changed && <small>После оценки появились новые данные.</small>}
+              {advice.limited && <small>{t.limited}</small>}
+              {changed && <small>{t.changed}</small>}
             </>
           )}
-          {review?.error && <div role="alert">{review.error}</div>}
+          {review?.error && <div role="alert">{review.error === "offline" ? t.offline : t.errors[review.error]}</div>}
+          {/* Rounded up to the minute the clock shows, so the time named is never too early. */}
+          {review?.until && review.until > Date.now() && <div>{t.wait(clock(review.until + 59_999, words))}</div>}
         </div>
       </AnimatedHeight>
       <div className="dp-ai-actions">
         <button className="dp-ai-link" onClick={() => request(row)} disabled={review?.busy}>
           {review?.busy
-            ? "Claude оценивает…"
+            ? t.busy
             : advice
-              ? "Обновить оценку"
+              ? t.again
               : active
-                ? "Оценить с Claude"
-                : "Разобрать с Claude"}
+                ? t.ask
+                : t.askReview}
         </button>
         {active && advice && (
           <label>
@@ -180,14 +184,12 @@ export function AiPanel({ row, readiness = false }: { row: Entry; readiness?: bo
               disabled={review?.busy}
               onChange={(e) => toggle(e.target.checked ? key : null)}
             />
-            Авто · раз в 2 мин при изменениях
+            {t.auto}
           </label>
         )}
-        {review && !review.busy && <button onClick={() => clear(row)}>Убрать</button>}
+        {review && !review.busy && <button onClick={() => clear(row)}>{t.clear}</button>}
       </div>
-      {!advice && (
-        <small>Claude получит фрагменты задания, ответа и сводку действий. Запрос расходует лимит.</small>
-      )}
+      {!advice && <small>{t.note}</small>}
     </div>
   );
 }

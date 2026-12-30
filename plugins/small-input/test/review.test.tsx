@@ -34,10 +34,10 @@ const LIST = JSON.stringify([
 const [GPT, DEMO] = ["codex/gpt-9/xhigh", "acp-demo/demo-1/high"] as const;
 type Running = { id: string; threadId: string }[];
 
-function open({ reviewers = LIST, running = [] as Running, start = (ids: string[]): object => ({ running: ids.map((id, index) => ({ id, threadId: `thr_r${index + 1}` })), failed: [] }), statuses = {} as Record<string, string> } = {}) {
+function open({ language = "en", reviewers = LIST, running = [] as Running, start = (ids: string[]): object => ({ running: ids.map((id, index) => ({ id, threadId: `thr_r${index + 1}` })), failed: [] }), statuses = {} as Record<string, string> } = {}) {
   const asked: string[][] = [];
   const slot = renderSlot(app.threadHeaderRows.find(({ id }) => id === "ai")!, { threadId: "thr_1", projectId: "proj_1", environment: null }, {
-    settings: { oneLine: true, reviewers },
+    settings: { oneLine: true, reviewers, language },
     context: { threadId: "thr_1", projectId: "proj_1" },
     composer: { selection: { providerId: "claude-code", model: "opus", reasoningLevel: "low", permissionMode: "auto" } },
     threads: Object.fromEntries(Object.entries({ thr_r1: "active", thr_r2: "active", ...statuses }).map(([id, status]) => [id, { status: "ready", thread: { id, status } }])) as never,
@@ -63,25 +63,32 @@ const links = () => [...panel().querySelectorAll<HTMLButtonElement>('[role="menu
 
 test("without reviewers the panel has no such group, a mistake in the setting is said", () => {
   open({ reviewers: "" });
-  expect(panel().textContent).not.toContain("Ревью");
+  expect(panel().textContent).not.toContain("Review");
   cleanup();
   open({ reviewers: "[{}]" });
-  expect(panel().textContent).toContain("нет поля provider");
+  expect(panel().textContent).toContain("the field “provider” is missing");
 });
 
 test("the list says who is chosen", async () => {
   open();
-  expect(list().textContent).toBe("2 модели");
+  expect(list().textContent).toBe("2 models");
   fireEvent.click(switches()[0]!);
   expect(list().textContent).toBe("Demo");
   fireEvent.click(switches()[1]!);
-  expect(list().textContent).toBe("Выбрать");
+  expect(list().textContent).toBe("Choose");
   fireEvent.click(switches()[1]!);
   fireEvent.click(go());
-  await waitFor(() => expect(list().textContent).toBe("Идёт: 1"));
+  await waitFor(() => expect(list().textContent).toBe("Running: 1"));
   fireEvent.click(switches()[0]!);
-  expect(list().textContent).toBe("Идёт: 1 · ещё 1");
-  expect(list().title).toBe("Demo · High · идёт\nGPT-9 · Extra High");
+  expect(list().textContent).toBe("Running: 1 · 1 more");
+  expect(list().title).toBe("Demo · High · running\nGPT-9 · Extra High");
+});
+
+test("the panel in Russian", () => {
+  open({ language: "ru" });
+  expect(list().textContent).toBe("2 модели");
+  expect(go().textContent).toBe("Запустить");
+  expect(panel().getAttribute("aria-label")).toBe("Модель, доступ и ревью");
 });
 
 test("a choice made before the plugin was renamed still counts, a new one goes first", () => {

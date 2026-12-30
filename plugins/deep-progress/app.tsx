@@ -4,6 +4,7 @@ import {
   experimental_THREAD_ACTION_GROUPS as groups,
   useBbNavigate,
   useRpc,
+  useSettings,
 } from "@get-bb/plugin-sdk/app";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./components/ui/dialog";
 import { Icon } from "./components/ui/icon";
@@ -14,7 +15,9 @@ import { layout, overview } from "./tree";
 import { reliability } from "./assessment";
 import { Advisor, AiPanel, AiShortcut, AiTime } from "./ai";
 import { Readiness } from "./readiness";
-import { brief, labels, progressIcon, span, stepNames, when, type Open } from "./view";
+import { stringsFor } from "./strings";
+import { actionText, backgroundTasks, brief, progressIcon, reasonText, span, stateIcon, when, type Open } from "./view";
+import { useWords, Words } from "./words";
 import "./app.css";
 
 let target: string | null = null;
@@ -31,33 +34,34 @@ function show(id: string | null) {
 }
 
 function Details({ row, parent, open }: { row: Entry; parent?: string; open: Open }) {
+  const t = useWords();
   const plan = row.plan;
+  const action = actionText(row, t);
   return (
     <div className="dp-details">
-      {parent && <div>Родитель · {parent}</div>}
+      {parent && <div>{t.parent(parent)}</div>}
       {row.start && (
         <div>
-          Ход с {when(row.start)}
-          {row.end ? " до " + when(row.end) : ""}
-          {row.turnBy === "notice" ? " · начат уведомлением, а не запросом" : ""}
+          {t.turn(when(row.start, t), row.end ? when(row.end, t) : "")}
+          {row.turnBy === "notice" && t.byNotice}
         </div>
       )}
-      {row.action && row.actionAt && (
+      {action && row.actionAt && (
         <div>
-          <time>{when(row.actionAt)}</time>
-          {row.reason === "Выполняется" ? "Выполняется" : "Последний инструмент"} · {row.action}
+          <time>{when(row.actionAt, t)}</time>
+          {row.reason === "running" ? t.reasons.running : t.lastTool} · {action}
         </div>
       )}
       {row.message && row.messageAt && (
         <button
           className="dp-said"
           disabled={row.messageSeq === null}
-          title={row.messageSeq === null ? "Ответ ещё пишется" : "Открыть это сообщение"}
+          title={row.messageSeq === null ? t.stillWriting : t.openMessage}
           onClick={() => row.messageSeq !== null && open(row.id, row.messageSeq)}
         >
           <span>
-            <time>{when(row.messageAt)}</time>
-            Агент · {row.message}
+            <time>{when(row.messageAt, t)}</time>
+            {t.agentSaid(row.message)}
           </span>
           {row.messageSeq !== null && <Icon name="ArrowUpRight" className="size-3.5" />}
         </button>
@@ -68,23 +72,23 @@ function Details({ row, parent, open }: { row: Entry; parent?: string; open: Ope
           disabled={row.questionsSeq === null}
           onClick={() => row.questionsSeq !== null && open(row.id, row.questionsSeq)}
         >
-          <span>Агент ждёт ответа · {row.questions.join(" · ")}</span>
+          <span>{t.agentAsks(row.questions.join(" · "))}</span>
           {row.questionsSeq !== null && <Icon name="ArrowUpRight" className="size-3.5" />}
         </button>
       )}
-      {row.background.map((task, i) => (
-        <div key={i}>В фоне · {task}</div>
+      {backgroundTasks(row, t).map((task, i) => (
+        <div key={i}>{t.inBackground(task)}</div>
       ))}
       {plan.length > 0 && (
         <>
           <div>
-            {row.planOld && row.planAt ? "План агента из хода от " + when(row.planAt) : "План агента"}
+            {row.planOld && row.planAt ? t.agentPlanOf(when(row.planAt, t)) : t.agentPlan}
           </div>
-          <ol aria-label="Последний план агента">
+          <ol aria-label={t.latestPlan}>
             {plan.map((step, i) => (
               <li key={i} data-status={step.status}>
                 <Icon name={progressIcon[step.status]} className="size-3.5" />
-                <span className="sr-only">{stepNames[step.status]}</span>
+                <span className="sr-only">{t.steps[step.status]}</span>
                 {step.text}
               </li>
             ))}
@@ -92,9 +96,9 @@ function Details({ row, parent, open }: { row: Entry; parent?: string; open: Ope
         </>
       )}
       {row.estimate && (
-        <div>Оценка по медиане длительности шагов этого плана. Измерено шагов · {row.estimate.samples}</div>
+        <div>{t.measured(row.estimate.samples)}</div>
       )}
-      {row.partial && <div>Часть событий не прочитана: сводка может быть неполной.</div>}
+      {row.partial && <div>{t.partial}</div>}
     </div>
   );
 }
@@ -115,8 +119,9 @@ const ThreadRow = memo(function ThreadRow({
   grouped: boolean;
 }) {
   const [expanded, toggle] = useState(false);
-  const [label, icon] = labels[row.state];
-  const { source, text } = brief(row, grouped);
+  const t = useWords();
+  const label = t.states[row.state];
+  const { source, text } = brief(row, grouped, t);
   const done = row.plan.filter((s) => s.status === "completed").length;
   return (
     <article
@@ -136,13 +141,13 @@ const ThreadRow = memo(function ThreadRow({
             <Icon name="ChevronDown" className="size-3.5 dp-arrow" />
           </span>
           <span className="dp-state">
-            <Icon name={icon} className="size-3.5" />
+            <Icon name={stateIcon[row.state]} className="size-3.5" />
             {label}
           </span>
         </button>
         <button
           className="dp-go"
-          aria-label={"Открыть тред «" + row.title + "»"}
+          aria-label={t.openThread(row.title)}
           onClick={() => open(row.id)}
         >
           <Icon name="ArrowUpRight" className="size-4" />
@@ -155,24 +160,24 @@ const ThreadRow = memo(function ThreadRow({
         </div>
       )}
       <div className="dp-meta">
-        {row.archived && <span>Архив</span>}
-        {row.hidden && <span>Скрытый</span>}
+        {row.archived && <span>{t.archived}</span>}
+        {row.hidden && <span>{t.hidden}</span>}
         {row.plan.length > 0 && (
           <span className="dp-steps" data-old={row.planOld || undefined}>
             <span className="dp-track">
               <i style={{ width: (100 * done) / row.plan.length + "%" }} />
             </span>
-            {row.planOld ? "План прошлого хода" : "План"} · {done} из {row.plan.length}
+            {t.planDone(done, row.plan.length, row.planOld)}
           </span>
         )}
-        {row.stale && <span role="alert">Данные устарели</span>}
-        {elapsed && <span>Идёт {elapsed}</span>}
+        {row.stale && <span role="alert">{t.stale}</span>}
+        {elapsed && <span>{t.elapsed(elapsed)}</span>}
         {row.estimate && (
           <span className="dp-forecast">
-            Конец плана ≈ {when(row.estimate.at)} · надёжность {reliability(row.estimate)}
+            {t.planEnds(when(row.estimate.at, t), reliability(row.estimate))}
           </span>
         )}
-        {row.state !== "unknown" && !grouped && <span>Событие · {when(row.last)}</span>}
+        {row.state !== "unknown" && !grouped && <span>{t.lastEvent(when(row.last, t))}</span>}
         {!expanded && row.state === "working" && !row.estimate && (
           <AiShortcut row={row} expand={() => toggle(true)} />
         )}
@@ -186,6 +191,7 @@ const ThreadRow = memo(function ThreadRow({
 });
 
 function Progress({ threadId }: { threadId: string }) {
+  const t = useWords();
   const rpc = useRpc<typeof rpcContract>();
   const nav = useBbNavigate();
   const open = useCallback<Open>(
@@ -250,7 +256,7 @@ function Progress({ threadId }: { threadId: string }) {
   }, [rpc, threadId, revision, all]);
   const tree = data && layout(data.rows);
   const selected = focus && tree?.byId.get(focus);
-  const summary = data && overview(data);
+  const summary = data && overview(data, t);
   const render = ({ row, depth }: { row: Entry; depth: number }) => (
     <ThreadRow
       key={row.id}
@@ -260,7 +266,7 @@ function Progress({ threadId }: { threadId: string }) {
       grouped={!!summary?.commonFailure && !row.archived && row.state === "failed"}
       elapsed={
         data && row.state === "working" && row.start && !row.end && !row.stale
-          ? span(data.at - row.start)
+          ? span(data.at - row.start, t)
           : ""
       }
       parent={depth > 1 ? tree?.byId.get(row.parent ?? "")?.title : undefined}
@@ -269,37 +275,37 @@ function Progress({ threadId }: { threadId: string }) {
   return (
     <AiTime.Provider value={failed ? null : (data?.at ?? null)}>
       <section className="dp">
-        <div className="dp-switch" role="group" aria-label="Режим просмотра">
+        <div className="dp-switch" role="group" aria-label={t.view}>
           <button aria-pressed={!focus} onClick={() => choose(null)}>
-            Ход работы
+            {t.progress}
           </button>
           <button aria-pressed={!!focus} onClick={() => choose(focus ?? threadId)}>
-            Готовность
+            {t.readiness}
           </button>
         </div>
         <div className="dp-info">
           <div>
-            <strong>{summary?.title ?? (failed ? "Данные недоступны" : "Читаю события…")}</strong>
+            <strong>{summary?.title ?? (failed ? t.unavailable : t.reading)}</strong>
             {summary?.commonFailure && (
               <div>
-                {summary.commonFailure.reason} · {when(summary.commonFailure.last)}
+                {reasonText(summary.commonFailure, t)} · {when(summary.commonFailure.last, t)}
               </div>
             )}
-            {summary?.estimate && <div>Самый долгий из текущих планов ≈ до {when(summary.estimate)}</div>}
+            {summary?.estimate && <div>{t.longest(when(summary.estimate, t))}</div>}
           </div>
           <button
             className="dp-refresh"
             disabled={busy}
             onClick={() => retry((n) => n + 1)}
-            aria-label="Обновить"
+            aria-label={t.refresh}
           >
-            {data && new Date(data.at).toLocaleTimeString("ru")}
+            {data && new Date(data.at).toLocaleTimeString(t.locale)}
             <Icon name="ArrowReloadHorizontal" className="size-3.5" />
           </button>
         </div>
-        {failed && <div role="alert">Не удалось обновить. Повторю автоматически.</div>}
-        {data && data.missing > 0 && <div role="alert">Нет доступа к части тредов · {data.missing}</div>}
-        {data && data.pending > 0 && <div role="status">Загружаю события · {data.pending}</div>}
+        {failed && <div role="alert">{t.notRefreshed}</div>}
+        {data && data.missing > 0 && <div role="alert">{t.noAccess(data.missing)}</div>}
+        {data && data.pending > 0 && <div role="status">{t.loading(data.pending)}</div>}
         <AnimatedHeight>
           {focus &&
             data &&
@@ -317,7 +323,7 @@ function Progress({ threadId }: { threadId: string }) {
               />
             ) : (
               <button className="dp-more" onClick={() => choose(threadId)}>
-                Ветка недоступна. К основному треду
+                {t.branchGone}
               </button>
             ))}
           {!focus && tree && (
@@ -326,7 +332,7 @@ function Progress({ threadId }: { threadId: string }) {
               {tree.history.length > 0 && (
                 <button className="dp-more" onClick={() => expand(!all)} aria-expanded={all}>
                   <Icon name="ChevronDown" className="size-3.5 dp-arrow" />
-                  {all ? "Скрыть остальные" : "Остальные треды"} · {tree.history.length}
+                  {(all ? t.hideRest : t.showRest)(tree.history.length)}
                 </button>
               )}
               {tree.history.length > 0 && (
@@ -344,32 +350,35 @@ function Progress({ threadId }: { threadId: string }) {
 
 function Overlay() {
   const id = useSyncExternalStore(subscribe, () => target);
+  const t = stringsFor(useSettings().values?.language);
   return (
-    <Advisor target={id}>
-      <Dialog
-        open={id !== null}
-        onOpenChange={(visible) => {
-          if (!visible) show(null);
-        }}
-      >
-        <DialogContent
-          hideCloseButton
-          className="dp-window top-[max(24px,7dvh)] max-h-[86dvh] w-full max-w-2xl translate-y-0 gap-0 overflow-y-auto p-0 md:rounded-2xl"
-          onOpenAutoFocus={(e) => e.preventDefault()}
+    <Words.Provider value={t}>
+      <Advisor target={id}>
+        <Dialog
+          open={id !== null}
+          onOpenChange={(visible) => {
+            if (!visible) show(null);
+          }}
         >
-          <div className="dp-header">
-            <DialogTitle>Deep Progress</DialogTitle>
-            <DialogClose aria-label="Закрыть">
-              <Icon name="X" className="size-4" />
-            </DialogClose>
-          </div>
-          <DialogDescription className="sr-only">
-            События последнего хода треда и его дочерних веток
-          </DialogDescription>
-          {id && <Progress key={id} threadId={id} />}
-        </DialogContent>
-      </Dialog>
-    </Advisor>
+          <DialogContent
+            hideCloseButton
+            className="dp-window top-[max(24px,7dvh)] max-h-[86dvh] w-full max-w-2xl translate-y-0 gap-0 overflow-y-auto p-0 md:rounded-2xl"
+            onOpenAutoFocus={(e) => e.preventDefault()}
+          >
+            <div className="dp-header">
+              <DialogTitle>Deep Progress</DialogTitle>
+              <DialogClose aria-label={t.close}>
+                <Icon name="X" className="size-4" />
+              </DialogClose>
+            </div>
+            <DialogDescription className="sr-only">
+              {t.about}
+            </DialogDescription>
+            {id && <Progress key={id} threadId={id} />}
+          </DialogContent>
+        </Dialog>
+      </Advisor>
+    </Words.Provider>
   );
 }
 

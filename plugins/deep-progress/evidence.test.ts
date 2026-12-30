@@ -5,6 +5,8 @@ import { requestLog, type Request } from "./requests";
 import { readOnly } from "./shell";
 import { base, describe, type Event, type Info, type Threads } from "./progress";
 import type { Entry } from "./schema";
+import { stringsFor } from "./strings";
+import { checkName } from "./view";
 
 function command(command: string, exitCode?: number, aggregatedOutput = "private log\n8 tests passed", status = "completed") {
   return {
@@ -36,6 +38,7 @@ const focus = {
   runtime: { displayStatus: "active" },
   activity: { activeBackgroundAgentCount: 0, activeBackgroundCommandCount: 0, activeWorkflowCount: 0 },
 } as Info;
+const en = stringsFor("en");
 const row = { ...base(focus), state: "working" as const };
 const one = (cmd: string, code?: number, output?: string, status?: string) => checkResults(command(cmd, code, output, status));
 
@@ -44,8 +47,12 @@ test("a check needs an attributable exit status, and a count needs a test summar
   expect(one("npm test", 2)).toMatchObject([{ code: 2, result: "failed", basis: "exit", passed: null }]);
   expect(one("npm test", undefined, "")).toMatchObject([{ result: "ok", basis: "exit", code: null }]);
   expect(one("npm test", 0, "8 passed\n1 failed")[0]).toMatchObject({ passed: null });
-  expect(one("npm test", 0)[0]).toMatchObject({ name: "Тесты · npm test" });
-  expect(one("npm run build", 0)[0]).toMatchObject({ name: "Сборка · npm run build", passed: null });
+  expect(one("npm test", 0)[0]).toMatchObject({ name: "npm test", label: "tests" });
+  expect(one("npm run build", 0)[0]).toMatchObject({ name: "npm run build", label: "build", passed: null });
+  const names = (language: string) =>
+    ["npm run lint", "npx tsc", "cargo clippy", "cargo build", "./scripts/check.sh", "pytest"].map((cmd) => checkName(one(cmd, 0)[0], stringsFor(language)));
+  expect(names("en")).toEqual(["Linter · npm run lint", "Type check · tsc", "Linter · cargo clippy", "Build · cargo build", "Script · check.sh", "pytest"]);
+  expect(names("ru")).toEqual(["Линтер · npm run lint", "Проверка типов · tsc", "Линтер · cargo clippy", "Сборка · cargo build", "Скрипт · check.sh", "pytest"]);
   // Claude Code: a failed command carries code 1 and the real code in its output.
   expect(one("npm test", 1, "Exit code 3\nboom", "failed")).toMatchObject([{ result: "failed", code: 3 }]);
   for (const cmd of ["echo npm test", "npm test --help", "vitest\n$(true)", "npm test && ", "npm run lint -- --fix"])
@@ -156,7 +163,7 @@ test("the latest clarification survives any number of child reports after it", a
   expect(result.initial).toMatchObject({ seq: 1, by: "user", cut: false });
   expect(result.requests.map((r) => r.seq)).toEqual([10]);
   expect(result.incomplete).toBe(false);
-  expect(result.reply).toMatchObject({ seq: 40, after: "notice", notice: "отчёта дочерней ветки" });
+  expect(result.reply).toMatchObject({ seq: 40, after: "notice", notice: "child" });
 });
 
 test("a parent's new task counts as a clarification; a long request says it was cut", async () => {
@@ -263,6 +270,9 @@ test("a prohibition never reads as done, and names of things must agree", () => 
   expect(related("Найти заголовки таблиц", "Разобрать заголовки таблиц")).toBe(true);
   expect(related("Сверить порции и единицы измерения", "Привести порции и единицы измерения к одному виду")).toBe(true);
   expect(matchRequest("Проверить выгрузку отчёта", [plan[0], plan[0]].map((s) => ({ ...s, text: "Проверить выгрузку отчёта" })), facts).points[0]).toMatchObject({ step: null, ambiguous: true });
+  // The same rules for a request in English, with either apostrophe.
+  const english = matchRequest("Rework:\n- Don’t touch config.ts\n- Add recipe import from PDF\nNever commit without a check.", [{ text: "Change config.ts", status: "completed" }], facts);
+  expect(english.points.map((p) => [p.negated, p.files.length])).toEqual([[true, 1], [false, 0], [true, 0]]);
   expect(points("Сделай отчёт. Без графиков; только таблица.")).toEqual(["Сделай отчёт.", "Без графиков;", "только таблица."]);
   const begin = performance.now();
   matchRequest("a".repeat(400_000), plan, facts);
@@ -285,15 +295,15 @@ test("explicit waits suppress forecasts and do not follow mere membership", () =
   const child = { ...row, id: "thr_b", parent: "main" };
   const report = { at: 3000, pending: 0, missing: 0, rows: [waiting, child] };
   expect(dependencies(waiting, report)).toMatchObject({ related: [child], rest: ["thr_a"] });
-  expect(confidence(waiting, report, 3000)).toContain("ожидания");
+  expect(confidence(waiting, report, 3000, en)).toContain("waits for");
 });
 
 test("time confidence drops when steps vary, telemetry is incomplete or the plan is old", () => {
   const r: Entry = { ...row, estimate: { at: 200000, samples: 5, shortest: 20000, longest: 30000 } };
   const report = { at: 100000, pending: 0, missing: 0, rows: [r] };
-  expect(confidence(r, report, report.at)).toContain("средняя");
-  expect(confidence({ ...r, estimate: { ...r.estimate!, longest: 90000 } }, report, report.at)).toContain("низкая");
-  expect(confidence(r, { ...report, pending: 1 }, report.at)).toContain("неполны");
-  expect(confidence({ ...r, partial: true }, report, report.at)).toContain("неполны");
-  expect(confidence({ ...r, planOld: true, estimate: null }, report, report.at)).toContain("прошлом ходе");
+  expect(confidence(r, report, report.at, en)).toContain("medium");
+  expect(confidence({ ...r, estimate: { ...r.estimate!, longest: 90000 } }, report, report.at, en)).toContain("low");
+  expect(confidence(r, { ...report, pending: 1 }, report.at, en)).toContain("incomplete");
+  expect(confidence({ ...r, partial: true }, report, report.at, en)).toContain("incomplete");
+  expect(confidence({ ...r, planOld: true, estimate: null }, report, report.at, en)).toContain("earlier turn");
 });

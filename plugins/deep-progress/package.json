@@ -1,9 +1,15 @@
 {
   "name": "bb-plugin-deep-progress",
   "version": "0.1.0",
+  "license": "MIT",
   "type": "module",
   "keywords": [
-    "bb-plugin"
+    "bb-plugin",
+    "child-threads",
+    "thread-status",
+    "time-estimate",
+    "test-results",
+    "agent-plan"
   ],
   "engines": {
     "bb": ">=0.52",
@@ -11,13 +17,20 @@
   },
   "bb": {
     "name": "Deep Progress",
-    "description": "See current steps, recent activity and time estimates across a thread and its children.",
+    "description": "See which step a thread and its children are on, what was tested since the last edit, and how long the plan may still take.",
     "branding": {
       "icon": "ListTodo"
     },
     "server": "./server.ts",
     "app": "./app.tsx",
     "skills": []
+  },
+  "bbMarketplace": {
+    "category": "thread-management",
+    "screenshots": [
+      "./screenshots/tree.png",
+      "./screenshots/readiness.png"
+    ]
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.5.1",

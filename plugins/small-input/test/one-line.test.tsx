@@ -192,8 +192,8 @@ test("the ring is the limit of the plan, in a color once it is nearly full", asy
     expect(ring()).toBeNull();
     await waitFor(() => expect(ring()!.getAttribute("data-level")).toBe(level));
     expect(ring()!.getAttribute("stroke-dasharray")).toBe(`${used} 100`);
-    expect(button().title).toContain(`Лимит: ${used} % · неделя`);
-    expect(meters()[0]![1]).toContain(`${used} % · неделя, сброс`);
+    expect(button().title).toContain(`Limit: ${used}% · week`);
+    expect(meters()[0]![1]).toContain(`${used}% · week, resets`);
     cleanup();
     readings.clear();
   }
@@ -209,7 +209,7 @@ test("two chats of one provider share a reading", async () => {
 
 test("the context is in the panel only", async () => {
   open({ used: 186_000 });
-  await waitFor(() => expect(meters()).toEqual([["full", "93 % · 186k / 200k"]]));
+  await waitFor(() => expect(meters()).toEqual([["full", "93% · 186k / 200k"]]));
   expect(ring()).toBeNull();
 });
 

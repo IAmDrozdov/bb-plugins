@@ -1,5 +1,38 @@
 import { z } from "zod";
 
+// The server names a state, a tool or a check by a code; strings.ts holds the words.
+const reason = z.enum([
+  "",
+  "hostLost",
+  "limit",
+  "failed",
+  "manualStop",
+  "daemonRestarted",
+  "hostRemoved",
+  "providerIdle",
+  "serverRestarted",
+  "interrupted",
+  "needsAnswer",
+  "questions",
+  "notSent",
+  "messageQueued",
+  "waitsForHost",
+  "provisioning",
+  "pending",
+  "starting",
+  "background",
+  "stopping",
+  "running",
+  "writing",
+]);
+const tool = z.enum(["", "command", "edit", "read", "search", "web", "page", "compaction", "view", "image", "agent", "background"]);
+const label = z.enum(["", "tests", "types", "lint", "build", "scenario", "script"]);
+const notice = z.enum(["", "child", "background", "thread", "service"]);
+export type Reason = z.infer<typeof reason>;
+export type Tool = z.infer<typeof tool>;
+export type CheckLabel = z.infer<typeof label>;
+export type Notice = z.infer<typeof notice>;
+
 const step = z.object({
   text: z.string(),
   status: z.enum(["pending", "active", "completed", "failed"]),
@@ -12,7 +45,7 @@ const entry = z.object({
   archived: z.boolean(),
   hidden: z.boolean(),
   state: z.enum(["working", "waiting", "failed", "stopped", "finished", "idle", "queued", "unknown"]),
-  reason: z.string(),
+  reason,
   start: z.number().nullable(),
   end: z.number().nullable(),
   /** Who asked for the latest turn: the user or the parent (`task`), or a notice such as a child's report. */
@@ -23,7 +56,11 @@ const entry = z.object({
   message: z.string(),
   messageAt: z.number().nullable(),
   messageSeq: z.number().nullable(),
+  /** The kind of the latest tool; empty when `action` is the tool's own name. */
+  tool,
+  /** What the tool said about itself: a description, a file name; may be empty. */
   action: z.string(),
+  actionFailed: z.boolean(),
   actionAt: z.number().nullable(),
   plan: z.array(step),
   planAt: z.number().nullable(),
@@ -33,6 +70,8 @@ const entry = z.object({
   questionsSeq: z.number().nullable(),
   estimate: estimate.nullable(),
   background: z.array(z.string()),
+  /** Running workflows, counted because bb gives them no description. */
+  workflows: z.number(),
   waitingFor: z.array(z.string()),
   stale: z.boolean(),
   /** A secondary read failed or a window was cut: the row may miss facts. */
@@ -62,7 +101,9 @@ const request = z.object({
 });
 const source = z.object({ seq: z.number(), at: z.number(), anchor: z.number().nullable(), nested: z.boolean() });
 const check = source.extend({
+  /** The command, and what kind of check it is when its name does not say so. */
   name: z.string(),
+  label,
   result: z.enum(["ok", "failed", "unknown"]),
   /** What the result rests on: the exit status, a test summary in the output, or nothing reliable. */
   basis: z.enum(["exit", "output", "none"]),
@@ -77,6 +118,7 @@ const check = source.extend({
   afterCommand: z.boolean(),
 });
 const edit = source.extend({
+  /** Empty when the path has no name. */
   file: z.string(),
   kind: z.enum(["add", "update", "delete"]),
   failed: z.boolean(),
@@ -96,7 +138,7 @@ export const evidence = z.object({
       at: z.number(),
       /** What started the turn of this reply: a task, or a notice such as a child's report. */
       after: z.enum(["task", "notice"]).nullable(),
-      notice: z.string(),
+      notice,
     })
     .nullable(),
   questions: z.object({ seq: z.number(), at: z.number(), titles: z.array(z.string()) }).nullable(),

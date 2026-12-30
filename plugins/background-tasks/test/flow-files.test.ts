@@ -41,6 +41,13 @@ describe("readFlowFiles", () => {
     expect((await readFlowFiles([script], [{ mode: "whole", file: 0, version }])).texts[0]).toMatchObject({ truncated: true });
   });
 
+  it("never reads a script named after the keys it holds", async () => {
+    const script = join(base, "secrets.sh");
+    await writeFile(script, "export KEY=1\n");
+    const { facts, texts } = await readFlowFiles([script], [{ mode: "whole", file: 0, version: null }]);
+    expect([facts[0]!.status, texts]).toEqual(["hidden", []]);
+  });
+
   it("never reads a secret, also behind a link with a plain name", async () => {
     await writeFile(join(base, ".env"), "KEY=1");
     await symlink(join(base, ".env"), join(base, "plain.txt"));
@@ -54,6 +61,11 @@ describe("paths", () => {
   it("knows secrets by name and folder, and code about them apart", () => {
     for (const path of ["/a/.env", "/a/.env.local", "/a/prod.tfvars", "/h/.ssh/config", "/a/cookies-admin.txt", "/a/api_key.txt", "/a/server.pem", "/a/credentials.json", "/a/.envrc", "/a/.htpasswd", "/a/passwords.md", "/h/.config/gh/hosts.yml", "/h/.docker/config.json", "/h/.zsh_history", "/a/.git/config", "/a/x.tfstate.backup", "/a/AuthKey.p8", "/h/.claude.json", "/a/.mcp.json", "/h/.gitconfig", "/h/.zshrc", "/h/.bash_profile", "/a/.claude/settings.local.json", "/a/service-account.json", "/a/gcp-key.json", "/a/config/database.yml", "/a/wrangler.toml", "/h/.bb/access-signing-key"]) expect(isSecret(path), path).toBe(true);
     for (const path of ["/a/tokenizer_check.py", "/a/bench.log", "/a/environment.yaml", "/a/tokenizer.json", "/a/keys.md", "/a/token-count.html", "/a/config.json", "/a/settings.json", "/a/keyboard.json", "/h/.bb/bb.db.txt", "/a/monkey.json"]) expect(isSecret(path), path).toBe(false);
+  });
+
+  it("keeps a script that holds secrets unread, and shows one that works on them", () => {
+    for (const name of ["secrets.sh", "credentials.py", "secrets.prod.sh", "prod-secrets.sh", "aws_credentials.py", "api-keys.ts", "secret_key.py", "PASSWORDS.rb", "tokens.sh", "cookies-2.js", "secrets.local.ts", "secrets.env.sh", "secrets.old.sh", "load-secrets.sh", "awsCredentials.py"]) expect(isSecret(`/a/${name}`), name).toBe(true);
+    for (const name of ["token-usage.ts", "check-secrets.sh", "check_secrets_test.go", "rotate-api-keys.py", "count_tokens.py", "test_credentials.py", "secrets.test.ts", "secret-scan.sh", "tokenizer.py", "keys.ts", "design-tokens.ts", "tokens.css", "checkSecrets.ts"]) expect(isSecret(`/a/${name}`), name).toBe(false);
   });
 
   it("fills in the machine's own folders and refuses anything relative", () => {

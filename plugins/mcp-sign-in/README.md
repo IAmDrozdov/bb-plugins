@@ -23,6 +23,11 @@ when the tools will be available. A failed attempt can be retried in place.
    with the new credentials. A thread that is running, or has background tasks, is unloaded at a
    later `thread.idle`.
 
+The sign-in page returns to an address on the thread's machine: finish it in a browser there. On a phone it does not arrive.
+
+It needs `claude` on the PATH of the thread's machine, in a version that has `claude mcp login`. The path from bb's
+`BB_CLAUDE_CODE_EXECUTABLE` is not used.
+
 Claude Code threads only. claude.ai connectors are not covered: bb raises no warning for them.
 
 ## Develop

@@ -1,4 +1,6 @@
 // The models of other providers that can review a chat: the setting `reviewers`, read by the server and by the page.
+import type { Strings } from "./strings";
+
 export interface Reviewer {
   /** The same model at another level is another reviewer. */
   id: string;
@@ -17,20 +19,20 @@ const MODES = ["accept-edits", "auto", "full"] as const;
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Throws with the reason: a reviewer left out in silence would look like a choice of the user. */
-export function parseReviewers(text: string | undefined): Reviewer[] {
+export function parseReviewers(text: string | undefined, words: Strings): Reviewer[] {
   if (!text?.trim()) return [];
   const list: unknown = JSON.parse(text);
-  if (!Array.isArray(list)) throw new Error("нужен список");
+  if (!Array.isArray(list)) throw new Error(words.noList);
   const reviewers = list.map((entry: unknown, index): Reviewer => {
     const field = (key: string) => {
       const value = isRecord(entry) ? entry[key] : undefined;
-      if (typeof value !== "string" || !value.trim()) throw new Error(`запись ${index + 1}: нет поля ${key}`);
+      if (typeof value !== "string" || !value.trim()) throw new Error(words.noField(index + 1, key));
       return value.trim();
     };
     const [provider, model, level] = [field("provider"), field("model"), field("level")];
     const { name, permissionMode } = entry as Record<string, unknown>;
     const mode = MODES.find((known) => known === permissionMode);
-    if (permissionMode !== undefined && mode === undefined) throw new Error(`запись ${index + 1}: permissionMode — ${MODES.join(", ")}`);
+    if (permissionMode !== undefined && mode === undefined) throw new Error(words.wrongMode(index + 1, MODES.join(", ")));
     return {
       id: `${provider}/${model}/${level}`,
       provider,
