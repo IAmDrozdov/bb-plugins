@@ -266,3 +266,27 @@ test("without bb's button nothing happens, and after the stop nothing folds", as
   await vi.advanceTimersByTimeAsync(600);
   expect([isFolded(two.box), canFold(two.box)]).toEqual([false, true]);
 });
+
+test("a field of one line stays as it is, a taller one folds", async () => {
+  const one = chat("a");
+  const size = (box: number, text: number) => {
+    Object.defineProperty(one.box, "offsetHeight", { value: box, configurable: true });
+    Object.defineProperty(one.text, "offsetHeight", { value: text, configurable: true });
+  };
+  size(50, 22);
+  await open(one);
+  expect(isFolded(one.box)).toBe(false);
+  // The draft comes a moment after the chat; the box still grows.
+  size(50, 44);
+  one.text.innerHTML = "<p>one</p><p>two</p>";
+  await settle();
+  expect(isFolded(one.box)).toBe(true);
+  one.box.removeAttribute("data-promptbox-compact");
+  size(114, 22);
+  expect(canFold(one.box)).toBe(true);
+  // bb still moves the box up from the fold.
+  size(50, 22);
+  expect(canFold(one.box)).toBe(false);
+  one.box.style.height = "50px";
+  expect(canFold(one.box)).toBe(true);
+});

@@ -9,6 +9,8 @@ draft of many lines takes one.
   and shows in the line.
 - **It stays open** while a menu of the field is open, while you record your voice and when you switch to another app.
 
+A field that is one line high anyway, as `composer-lines` makes it, is left as it is. With more text it folds when you leave it.
+
 It works in every chat on a computer, side chats too. On a phone and in a window as narrow as one bb folds the field by itself.
 The New thread screen and the editor of a sent or queued message stay as they are. No settings: to get bb's behaviour back,
 `bb plugin disable composer-fold`.
@@ -25,6 +27,7 @@ field, but uses that only in a narrow chat. `fold.ts` presses the button then. A
 - bb unfolds a field that gets the focus. Two such events are kept from it: of the plugin's own `focus()`, and of the browser
   when the user comes back from another app. A synthetic `focusin` unfolds a field that has the caret already.
 - bb's voice input and other plugins write into the field without an event, so a change of its text opens it too.
+- Folding takes bb's `+` away and moves the buttons beside it, so a field of one line, which would give no room, does not fold.
 - A new field is folded in a `MutationObserver`, before the page is painted, so a chat does not open with a jump.
 
 bb's markup the plugin relies on, all in `fold.ts`: `[data-follow-up-composer]`, `[data-promptbox]`, its attributes

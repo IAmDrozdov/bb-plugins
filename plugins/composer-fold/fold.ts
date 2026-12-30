@@ -21,8 +21,20 @@ const CLICK_MS = 250;
 /** bb puts the caret into the field of a chat it opens. For this long that is bb, not the user. */
 const OPENING_MS = 1500;
 
+/** bb's one-line form with its borders, and less than two lines of text. */
+const FOLDED_PX = 52;
+const TWO_LINES_PX = 36;
+/** A field of one line, as composer-lines makes it, has nothing to give: folding it would only take its `+` away. */
+function isLow(box: Element): boolean {
+  // bb moves the height through this style: on the way up from the fold the box is low for a moment.
+  if ((box as HTMLElement).style.height !== "") return false;
+  const height = (element: Element | null) => (element instanceof HTMLElement ? element.offsetHeight : 0);
+  // The text too: a field that grows for a second line is still low in its first frames.
+  return height(box) > 0 && height(box) <= FOLDED_PX && height(box.querySelector(TEXT)) < TWO_LINES_PX;
+}
+
 export function canFold(box: Element): boolean {
-  return box.isConnected && !box.hasAttribute(FOLDED) && !box.hasAttribute(RECORDING);
+  return box.isConnected && !box.hasAttribute(FOLDED) && !box.hasAttribute(RECORDING) && !isLow(box);
 }
 
 /** The field with the caret when the user presses in the chat beside it. An empty place there does not take the caret away. */
@@ -118,6 +130,8 @@ export function foldFields(): () => void {
   });
   // bb's own dictation and other plugins write into the field without any event. A draft is put in while the chat opens.
   const texts = new MutationObserver((changes) => {
+    const changed = new Set(changes.map(({ target }) => (target instanceof Element ? target : target.parentElement)?.closest(BOX) ?? null));
+    for (const one of changed) if (one !== null && isOpening(one) && canFold(one)) fold(one);
     const text = document.activeElement;
     const box = text?.closest(BOX) ?? null;
     if (box === null || !holdsFolded(text) || isOpening(box)) return;
