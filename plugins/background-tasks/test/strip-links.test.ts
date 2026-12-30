@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import { LINK_ATTR, linkOf, linkTaskNames, paneOf, touchesCard, unlinkAll, type LinkTarget } from "../strip-links";
+import { HIDE_CARD_CSS, LINK_ATTR, linkOf, linkTaskNames, paneOf, touchesCard, unlinkAll, type LinkTarget } from "../strip-links";
 
 /** Two panes as bb 0.52 draws them: header rows beside the thread window, the background card above the composer. */
 function panes() {
@@ -90,5 +90,21 @@ describe("links in the card above the composer", () => {
     await flush();
     observer.disconnect();
     expect(seen).toEqual([false, true, true]);
+  });
+});
+
+describe("the hidden card", () => {
+  const shown = (label: string) => {
+    document.body.innerHTML = `<style>${HIDE_CARD_CSS}</style><div data-promptbox-shell=""><section aria-label="${label}"></section></div>`;
+    return getComputedStyle(document.querySelector("section")!).display !== "none";
+  };
+
+  it("goes when the sidebar has rows for its tasks", () => {
+    expect(["Background commands", "Background agents", "Background activity"].filter(shown)).toEqual([]);
+  });
+
+  it("stays for scripts, and so do bb's other cards", () => {
+    const others = ["Background scripts", "Thread context before sending", "Thread history"];
+    expect(others.filter(shown)).toEqual(others);
   });
 });

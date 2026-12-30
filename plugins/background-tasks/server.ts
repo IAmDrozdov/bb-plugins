@@ -107,6 +107,15 @@ export function detailOf(entry: Entry | null, running: Listed | undefined): Task
 }
 
 export default function plugin(bb: BbPluginApi) {
+  // Read by the frontend only.
+  bb.settings.define({
+    hideCard: {
+      type: "boolean",
+      label: "Прятать карточку над полем ввода",
+      description: "Карточка bb «Running background command/agent» повторяет строки задач в сайдбаре. Там же, во вкладке задачи, есть её вывод и «Остановить».",
+      default: false,
+    },
+  });
   const index = new TaskIndex(() => bb.sdk);
   const host = bb.hosts.experimental_client({ contract: hostContract });
   const places = new Map<string, Place>();

@@ -71,6 +71,9 @@ export function linkOf(pane: Element, target: EventTarget | null): HTMLElement |
   return link !== null && pane.contains(link) ? link : null;
 }
 
+/** For the `hideCard` setting. A card of scripts alone stays: the sidebar has no rows for them. */
+export const HIDE_CARD_CSS = `[data-promptbox-shell] ${CARD}:not([aria-label="Background scripts"]) { display: none; }`;
+
 export const LINK_CSS = `
 [${LINK_ATTR}] { cursor: pointer; text-decoration-line: underline; text-decoration-color: transparent; text-underline-offset: 2px; transition: text-decoration-color 150ms ease; }
 [${LINK_ATTR}]:hover { text-decoration-color: currentColor; }
