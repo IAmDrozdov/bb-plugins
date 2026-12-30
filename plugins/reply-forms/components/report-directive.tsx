@@ -14,6 +14,8 @@ import "./report-preview.css";
 
 const BRIDGE = "bb-reply-forms";
 const DEFAULT_HEIGHT = 520;
+/** A deck that says less was measured while bb kept its chat hidden: only its margins had a size. */
+const LEAST_HEIGHT = 160;
 /** The frame's own two borders, taken from the page inside. */
 const BORDERS = 2;
 const PAGE_URL = "/api/v1/plugins/reply-forms/http/report";
@@ -42,7 +44,7 @@ export function withFrameScript(html: string): string {
 function clampHeight(raw: string | undefined): number {
   const value = Number(raw);
   if (!Number.isFinite(value) || value <= 0) return DEFAULT_HEIGHT;
-  return Math.min(2000, Math.max(160, Math.round(value)));
+  return Math.min(2000, Math.max(LEAST_HEIGHT, Math.round(value)));
 }
 
 export function ReportDirective({ attributes, source }: PluginMessageDirectiveProps) {
@@ -56,6 +58,7 @@ export function ReportDirective({ attributes, source }: PluginMessageDirectivePr
   const [pageHeight, setPageHeight] = useState<number | null>(null);
   const [fitHeight, setFitHeight] = useState<number | null>(null);
   const [room, setRoom] = useState(DEFAULT_HEIGHT);
+  const [seen, setSeen] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   const frameId = useId();
   const preview = useRef<HTMLDivElement>(null);
@@ -108,7 +111,7 @@ export function ReportDirective({ attributes, source }: PluginMessageDirectivePr
       ) {
         setPageHeight(Math.ceil(message.height));
       }
-      if (message.type === "fit" && typeof message.height === "number" && message.height > 0) {
+      if (message.type === "fit" && typeof message.height === "number" && message.height >= LEAST_HEIGHT) {
         setFitHeight(Math.ceil(message.height));
       }
       // The page is untrusted: a link opens only from the reader's own click inside it.
@@ -136,6 +139,15 @@ export function ReportDirective({ attributes, source }: PluginMessageDirectivePr
     const element = preview.current ?? loading.current;
     if (element !== null && (fits || html === null)) return watchRoom(element, setRoom);
   }, [html, fits, shown]);
+  // bb keeps the chats of closed panes on the page without a layout. A page loaded there would measure itself as empty.
+  useEffect(() => {
+    if (!shown || seen || preview.current === null) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry !== undefined && entry.contentRect.width > 0) setSeen(true);
+    });
+    observer.observe(preview.current);
+    return () => observer.disconnect();
+  }, [shown, seen]);
   useLayoutEffect(() => {
     if (!shown) setExpanded(false);
     if (!expanded || !shown || preview.current === null) return;
@@ -229,17 +241,21 @@ export function ReportDirective({ attributes, source }: PluginMessageDirectivePr
             </Button>
           </span>
         </div>
-        <iframe
-          id={frameId}
-          ref={frame}
-          key={report.sha256}
-          title={report.name}
-          srcDoc={srcDoc ?? ""}
-          sandbox="allow-scripts allow-forms"
-          data-report-fits={fits ? "" : undefined}
-          className="block w-full rounded-lg border border-border bg-white"
-          style={{ height }}
-        />
+        {seen ? (
+          <iframe
+            id={frameId}
+            ref={frame}
+            key={report.sha256}
+            title={report.name}
+            srcDoc={srcDoc ?? ""}
+            sandbox="allow-scripts allow-forms"
+            data-report-fits={fits ? "" : undefined}
+            className="block w-full rounded-lg border border-border bg-white"
+            style={{ height }}
+          />
+        ) : (
+          <div className="rounded-lg border border-border bg-white" style={{ height }} />
+        )}
       </div>
     </WideBlock>
   );

@@ -10,6 +10,9 @@ Answer an agent's questions in a form inside its reply, and read a local HTML re
   whole height between the chat's header and the composer, so a slide needs no scrolling. Expand fills the window, over the sidebar and the chat; Collapse or Esc returns. The menu beside it opens
   the report in your browser or reloads it.
 
+- **No list of messages** at the right edge of a chat: bb's own lies over a wide report and takes its clicks, so the plugin
+  puts an empty one in its place. `bb settings ui set threadRail.outlineProvider __builtin__` brings bb's list back.
+
 ## How it works
 
 Answers live in this plugin's own storage on the BB server, one record per form. A report is read from disk

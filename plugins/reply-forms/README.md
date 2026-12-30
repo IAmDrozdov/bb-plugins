@@ -20,6 +20,12 @@ draft in the composer does not squeeze it.
 It shows one button, **Expand**. The **•••** menu holds **Open in browser** and **Reload**, and the Save and
 Narrate items of `inline-vis-wide` when that plugin is installed.
 
+A page loads when its chat is on the screen: in a chat bb keeps hidden it would measure itself as empty.
+For the same reason a `content` under 160 is not believed, and the page gets all the room.
+
+bb's list of messages, the column of dashes at the right edge of a chat, lies over a wide document and takes its clicks, so
+the plugin puts an empty one in its place. To get bb's list back: `bb settings ui set threadRail.outlineProvider __builtin__`.
+
 The footer summarizes selected options before sending. Free text and notes stay in their fields.
 
 Files:
@@ -27,7 +33,7 @@ Files:
 - `server.ts` — the backend: saved form answers in `bb.storage.kv`, and `report_read`, which reads an HTML
   file only from the folders the **Report folders** setting allows. `GET /report?file=…` gives the same file to the
   browser as a page of its own; a CSP sandbox keeps its scripts away from bb.
-- `app.tsx` — registers the code-fence renderer and the message directive.
+- `app.tsx` — registers the code-fence renderer, the message directive and the empty list of messages.
 - `components/questions-fence.tsx`, `components/report-directive.tsx` — the two views.
 - `lib/frame-menu.ts`, `lib/frame-menu.css` — the ••• menu, the same files as in `inline-vis-wide`.
 - `lib/frame-width.ts`, `lib/frame-width.css` — the grips on the edges, the same files as in `inline-vis-wide`.
