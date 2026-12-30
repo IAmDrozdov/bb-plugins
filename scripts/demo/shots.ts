@@ -50,6 +50,9 @@ async function thread(title: string) {
   await settle(3500);
 }
 
+/** The command line of the demo bb. */
+const bb = (...args: string[]) => void execFileSync("bash", ["-c", '. "$0/env.sh"; "${clean[@]}" "$0/bin/bb" "$@"', demo, ...args]);
+
 /** The first run offers repositories it finds, already ticked: untick everything. */
 async function firstRun() {
   await home();
@@ -159,6 +162,58 @@ const shots: Record<string, () => Promise<void>> = {
     await settle(500);
     const all = (await page.locator("body").boundingBox())!;
     await shoot("composer-fold", "fold", { x: 0, y: 0, width: all.width, height: all.height });
+  },
+  "composer-lines": async () => {
+    const field = page.locator("[data-promptbox] .ProseMirror:visible").first();
+    bb("plugin", "config", "composer-lines", "set", "oneLine", "true");
+    const reviewers = [
+      { provider: "codex", model: "gpt-6-sol", level: "xhigh", name: "GPT-6-Sol" },
+      { provider: "acp-demo", model: "acp-default", level: "high", name: "Demo agent" },
+    ];
+    bb("plugin", "config", "composer-lines", "set", "reviewers", JSON.stringify(reviewers));
+    const windows = [{ label: "Weekly limit", kind: "weekly", usedPercent: 60, resetsAt: new Date(Date.now() + 3 * 24 * 3600_000).toISOString() }];
+    await page.route("**/system/usage-limits*", (route) => route.fulfill({ json: { "claude-code": { status: "ok", accountEmail: null, planLabel: null, windows } } }));
+    try {
+      await thread("Ускорить поиск");
+      await field.click();
+      await page.keyboard.type("Сравни с прошлым замером");
+      await page.locator(".composer-ai [data-level]:visible").waitFor();
+      await page.locator(".composer-ai > button:visible").click();
+      await page.locator(".composer-ai-models:visible").click();
+      await page.mouse.move(1270, 790);
+      await settle(700);
+      await shoot("composer-lines", "one-line");
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Meta+A");
+      await page.keyboard.press("Backspace");
+    } finally {
+      bb("plugin", "config", "composer-lines", "set", "oneLine", "false");
+      bb("plugin", "config", "composer-lines", "set", "reviewers", "");
+      await page.unroute("**/system/usage-limits*");
+    }
+    await thread("Отчёт по заказам");
+    const part = async (text: string[]) => {
+      for (const [index, line] of text.entries()) {
+        if (index > 0) await page.keyboard.press("Shift+Enter");
+        await page.keyboard.type(line);
+      }
+      await settle(700);
+      const box = (await page.locator("[data-promptbox]:visible").first().boundingBox())!;
+      await guard("composer-lines/lines");
+      const clip = { x: box.x - 16, y: box.y - 16, width: box.width + 32, height: box.height + 50 };
+      return `<img width="${clip.width}" src="data:image/png;base64,${(await page.screenshot({ clip, animations: "disabled" })).toString("base64")}">`;
+    };
+    await field.click();
+    const one = await part(["Добавь в отчёт возвраты"]);
+    const three = await part([" и скидки.", "Итог по дням,", "а в конце сумма за неделю."]);
+    await page.keyboard.press("Meta+A");
+    await page.keyboard.press("Backspace");
+    await settle(700);
+    await page.setContent(`<!doctype html><meta charset="utf-8"><style>body{margin:0;padding:20px;display:inline-grid;gap:12px;background:#fff}</style>${one}${three}`);
+    await settle(500);
+    const all = (await page.locator("body").boundingBox())!;
+    await shoot("composer-lines", "lines", { x: 0, y: 0, width: all.width, height: all.height });
   },
   "codex-limits": async () => {
     await thread("Фильтр по цене");

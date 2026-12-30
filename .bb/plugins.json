@@ -20,6 +20,10 @@
       "source": "./plugins/composer-fold"
     },
     {
+      "name": "composer-lines",
+      "source": "./plugins/composer-lines"
+    },
+    {
       "name": "deep-progress",
       "source": "./plugins/deep-progress"
     },
