@@ -48,6 +48,8 @@ Targets: motion starts within two frames of the click, no dropped frames, no wor
 - Count freshness from the end of a read and share reads in flight. Counted from the start, a slow read runs twice
   and the queue grows.
 - Limit parallel processes and network calls. Every external call has a timeout, and a hung one must not stop polling.
+- Calls of `bb.sdk` count as network calls: bb asks itself over HTTP, and macOS refuses those over 128 at once with
+  `fetch failed`, for other plugins too. Queue them, about 16 at a time (`start-presets/chat-git.ts`).
 - Poll only while the window is visible. Prefer an event or realtime message to polling.
 - A failed read keeps the last known value on screen.
 - Cache a parsed file by inode, size and times, with an upper bound on the cache.

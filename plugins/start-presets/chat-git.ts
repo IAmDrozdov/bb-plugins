@@ -1,7 +1,7 @@
 // Resolves a chat to its worktree and pull requests: the factory task's, else its own folder's.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { indexTasks, prStateSchema, readPrState, readWorktree, type PrState } from "./git";
+import { indexTasks, prStateSchema, readPrState, readWorktree, type PrState } from "./git.ts";
 
 export const chatGitSchema = z.object({
   /** Null when the chat works in the project's own folder. */
@@ -12,13 +12,18 @@ export type ChatGit = z.infer<typeof chatGitSchema>;
 
 const EMPTY: ChatGit = { worktree: null, prs: [] };
 const FRESH_MS = 8_000;
+/** An SDK call is a request of bb to itself, and macOS refuses those over 128 at once: "fetch failed". */
+const BB_CALLS = 16;
+/** Pull request checks wait for GitHub, so they queue apart from the quick calls. */
+const PR_CALLS = 32;
+const PR_TIMEOUT_MS = 20_000;
 
 const environmentPrs = z.record(
   z.string(),
   z.object({ outcome: z.string(), pullRequest: z.object({ state: prStateSchema }).optional() }),
 );
 
-// Limit subprocesses across refreshes, including overlapping sidebar windows.
+// Limits work across refreshes, including overlapping sidebar windows.
 function limiter(max: number) {
   let active = 0;
   const waiting: Array<() => void> = [];
@@ -55,35 +60,43 @@ async function worktreeState(check: typeof readWorktree, paths: readonly string[
 export function createChatGit(bb: BbPluginApi, runFolders: () => Promise<string[]>) {
   const cache = new Map<string, { at: number; value: Promise<ChatGit> }>();
 
+  const run = limiter(6);
+  const ask = limiter(BB_CALLS);
+  const askPr = limiter(PR_CALLS);
+  const lastPrs = new Map<string, PrState[]>();
+
   async function sessionsOf(threadId: string): Promise<Set<string>> {
-    const events = await bb.sdk.threads.events.list({ threadId, types: ["thread/identity"], order: "desc", limit: "20" });
+    const events = await ask(() =>
+      bb.sdk.threads.events.list({ threadId, types: ["thread/identity"], order: "desc", limit: "20" }));
     const ids = events.map((event) => ("providerThreadId" in event.data ? event.data.providerThreadId : null));
     return new Set(ids.filter((id) => typeof id === "string"));
   }
 
   async function environmentPr(environmentId: string): Promise<PrState[]> {
-    const rows = await bb.sdk.plugins.callRpc({
+    const rows = await askPr(() => bb.sdk.plugins.callRpc({
       pluginId: "bb--github-pr-status",
       method: "pullRequests",
       input: { keys: [environmentId] },
       outputSchema: environmentPrs,
-    });
+      signal: AbortSignal.timeout(PR_TIMEOUT_MS),
+    }));
     const pr = rows[environmentId]?.pullRequest;
-    return pr === undefined ? [] : [pr.state];
+    const states = pr === undefined ? [] : [pr.state];
+    lastPrs.set(environmentId, states);
+    return states;
   }
 
-  const run = limiter(6);
   return async (threadIds: readonly string[], early = false): Promise<Record<string, ChatGit>> => {
     const worktreeFor = oncePerKey((path) => run(() => readWorktree(path)));
     const prFor = oncePerKey((url) => run(() => readPrState(url)));
-    const environmentFor = oncePerKey((environmentId) => bb.sdk.environments.get({ environmentId }));
+    const environmentFor = oncePerKey((environmentId) => ask(() => bb.sdk.environments.get({ environmentId })));
     const prsFor = oncePerKey(environmentPr);
     const build = async () => Promise.all((await runFolders()).map((runs) =>
       indexTasks(runs).catch(() => async () => [])));
     let indexes: ReturnType<typeof build> | undefined;
 
     async function read(threadId: string): Promise<ChatGit> {
-      const [{ environmentId }, sessions] = await Promise.all([bb.sdk.threads.get({ threadId }), sessionsOf(threadId)]);
+      const [{ environmentId }, sessions] = await Promise.all([ask(() => bb.sdk.threads.get({ threadId })), sessionsOf(threadId)]);
       const factories = sessions.size ? await (indexes ??= build()) : [];
       const tasks = (await Promise.all(factories.map((lookup) => lookup(sessions)))).flat();
       const taskPrs = await Promise.all([...new Set(tasks.flatMap((task) => task.prs))].map(prFor));
@@ -93,7 +106,7 @@ export function createChatGit(bb: BbPluginApi, runFolders: () => Promise<string[
 
       const environment = await environmentFor(environmentId);
       if (!environment.isGitRepo || environment.path === null) return EMPTY;
-      const prs = await prsFor(environmentId).catch(() => []);
+      const prs = await prsFor(environmentId).catch(() => lastPrs.get(environmentId) ?? []);
       return { worktree: environment.isWorktree ? await worktreeState(worktreeFor, [environment.path], prs) : null, prs };
     }
 
