@@ -10,7 +10,7 @@ const CHAT_FOOTER = "[data-scroll-footer]";
 /** bb's one-line form of the composer. */
 const COMPACT = "data-promptbox-compact";
 /** Set by this plugin on the scrolling part while its height moves: "clip", or "spill" when the text may hang out. */
-const MOTION = "data-composer-lines";
+const MOTION = "data-small-input";
 
 const TIMING = { duration: 350, easing: "cubic-bezier(0.32, 0.72, 0, 1)" };
 

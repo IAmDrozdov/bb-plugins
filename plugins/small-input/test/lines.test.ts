@@ -64,9 +64,9 @@ test("a new line moves the height from the old one to the new one, and nothing s
   stop = watchFields();
   await type(text, 2);
   expect(animations.map(({ frames }) => frames)).toEqual([{ height: ["38px", "60px"] }, { top: ["-22px", "0px"] }]);
-  expect(scroll.getAttribute("data-composer-lines")).toBe("clip");
+  expect(scroll.getAttribute("data-small-input")).toBe("clip");
   animations[0]!.onfinish!();
-  expect(scroll.hasAttribute("data-composer-lines")).toBe(false);
+  expect(scroll.hasAttribute("data-small-input")).toBe(false);
   expect(held).toBeNull();
 });
 
@@ -107,7 +107,7 @@ test("bb folds the composer halfway: the motion ends at once", async () => {
   await type(text, 2);
   box.setAttribute("data-promptbox-compact", "");
   await Promise.resolve();
-  expect(scroll.hasAttribute("data-composer-lines")).toBe(false);
+  expect(scroll.hasAttribute("data-small-input")).toBe(false);
   expect(held).toBeNull();
 });
 

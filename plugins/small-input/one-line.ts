@@ -18,7 +18,7 @@ ${OPEN} [data-promptbox-main] {
 ${OPEN} [data-promptbox-main] > [data-promptbox-expanded-only] { grid-area: 1 / 1 / 2 / -1; }
 ${OPEN} [data-promptbox-input-region] { grid-area: 2 / 1; min-width: 0; }
 ${OPEN} [data-promptbox-editor-scroll] { min-height: 48px !important; padding: 13px 6px 13px 16px; }
-/* The fold button stays in the page: composer-fold presses it. */
+/* The fold button stays in the page: fold.ts presses it. */
 ${OPEN} [data-promptbox-input-region] > [data-promptbox-standard-actions] { display: none; }
 ${OPEN} [data-promptbox-action-row] { display: contents; }
 ${OPEN} .composer-ai { grid-area: 2 / 2; height: 48px; }

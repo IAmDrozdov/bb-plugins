@@ -24,7 +24,7 @@ const OPENING_MS = 1500;
 /** bb's one-line form with its borders, and less than two lines of text. */
 const FOLDED_PX = 52;
 const TWO_LINES_PX = 36;
-/** A field of one line, as composer-lines makes it, has nothing to give: folding it would only take its `+` away. */
+/** In the one-line composer (one-line.ts) one line of text has nothing to give: folding it would only take its `+` away. */
 function isLow(box: Element): boolean {
   // bb moves the height through this style: on the way up from the fold the box is low for a moment.
   if ((box as HTMLElement).style.height !== "") return false;

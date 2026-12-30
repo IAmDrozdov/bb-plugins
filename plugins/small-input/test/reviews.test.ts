@@ -36,7 +36,7 @@ function setup({ list = LIST as object[], environmentId = "env1" as string | nul
       },
     },
   };
-  const { bb, harness } = createFakePluginHost({ pluginId: "composer-lines", sdk: sdk as never, settings: { reviewers: JSON.stringify(list) } });
+  const { bb, harness } = createFakePluginHost({ pluginId: "small-input", sdk: sdk as never, settings: { reviewers: JSON.stringify(list) } });
   plugin(bb);
   dispose = () => harness.lifecycle.dispose();
   return {

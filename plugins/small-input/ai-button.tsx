@@ -21,10 +21,10 @@ import { chatOf, composerPlaces, ONE_LINE, openPlusMenu } from "./one-line";
 import { Reviews, useReviewers } from "./review";
 
 /** Another plugin may draw a control of its own here: it looks for the thread's id and listens for the event. */
-export const SLOT = "data-composer-lines-slot";
-export const SLOT_EVENT = "composer-lines:slot";
+export const SLOT = "data-small-input-slot";
+export const SLOT_EVENT = "small-input:slot";
 /** On its control there it may say the limits of the account it has chosen, as JSON. */
-export const LIMITS = "data-composer-lines-limits";
+export const LIMITS = "data-small-input-limits";
 
 /** From here on bb colors its own ring. */
 const NEARLY_FULL = 75;

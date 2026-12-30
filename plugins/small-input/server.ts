@@ -1,4 +1,4 @@
-// Composer Lines: the settings the frontend reads, and the reviews its panel starts.
+// Small Input: the settings the frontend reads, and the reviews its panel starts.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { parseReviewers } from "./reviewers";
 import { reviews } from "./reviews";

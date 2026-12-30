@@ -215,9 +215,9 @@ test("the context is in the panel only", async () => {
 
 test("the account another plugin has chosen counts, not the one bb reads", async () => {
   open({ limits: claude(77) });
-  const slot = document.querySelector("[data-composer-lines-slot]")!;
+  const slot = document.querySelector("[data-small-input-slot]")!;
   const control = document.createElement("span");
-  const say = (usedPercent: number) => control.setAttribute("data-composer-lines-limits", JSON.stringify([{ label: "Weekly limit", kind: "weekly", usedPercent, resetsAt: RESET }]));
+  const say = (usedPercent: number) => control.setAttribute("data-small-input-limits", JSON.stringify([{ label: "Weekly limit", kind: "weekly", usedPercent, resetsAt: RESET }]));
   say(44);
   slot.append(control);
   await waitFor(() => expect(ring()!.getAttribute("stroke-dasharray")).toBe("44 100"));
@@ -257,12 +257,12 @@ test("a composer that comes later gets the button", async () => {
   open();
   expect(oneLine()).toBe(false);
   const placed = vi.fn();
-  window.addEventListener("composer-lines:slot", placed);
+  window.addEventListener("small-input:slot", placed);
   document.body.append(composer);
   await waitFor(() => expect(button()).not.toBeNull());
   expect(oneLine()).toBe(true);
   expect(placed).toHaveBeenCalled();
-  window.removeEventListener("composer-lines:slot", placed);
+  window.removeEventListener("small-input:slot", placed);
 });
 
 test("the layout stays while one of two chats is open", () => {
@@ -276,13 +276,13 @@ test("the layout stays while one of two chats is open", () => {
 
 test("another plugin hears when its place comes and when it is gone", async () => {
   const seen: boolean[] = [];
-  const look = () => void seen.push(document.querySelector('[data-composer-lines-slot="thr_1"]') !== null);
-  window.addEventListener("composer-lines:slot", look);
+  const look = () => void seen.push(document.querySelector('[data-small-input-slot="thr_1"]') !== null);
+  window.addEventListener("small-input:slot", look);
   const chat = open();
   expect(seen.at(-1)).toBe(true);
   chat.lifecycle.unmount();
   await waitFor(() => expect(seen.at(-1)).toBe(false));
-  window.removeEventListener("composer-lines:slot", look);
+  window.removeEventListener("small-input:slot", look);
 });
 
 test("in a folded field the plus opens the field and then bb's own menu", async () => {

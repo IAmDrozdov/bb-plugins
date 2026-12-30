@@ -36,11 +36,13 @@ export const REVIEW_CSS = `
 @media (prefers-reduced-motion: reduce) { .composer-ai-go, .composer-ai-menu { transition: none; } }
 `;
 
-const OFF_KEY = "composer-lines:reviewers-off";
+const OFF_KEY = "small-input:reviewers-off";
+/** The name of the key before the plugin was renamed: the choice made then still counts. */
+const OLD_OFF_KEY = "composer-lines:reviewers-off";
 /** What the user switched off, on this device. A reviewer new in the setting is on. */
 function readOff(): string[] {
   try {
-    const off: unknown = JSON.parse(localStorage.getItem(OFF_KEY) ?? "[]");
+    const off: unknown = JSON.parse(localStorage.getItem(OFF_KEY) ?? localStorage.getItem(OLD_OFF_KEY) ?? "[]");
     return Array.isArray(off) ? off.filter((id) => typeof id === "string") : [];
   } catch {
     return [];

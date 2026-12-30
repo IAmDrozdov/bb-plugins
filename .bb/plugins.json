@@ -16,14 +16,6 @@
       "source": "./plugins/codex-limits"
     },
     {
-      "name": "composer-fold",
-      "source": "./plugins/composer-fold"
-    },
-    {
-      "name": "composer-lines",
-      "source": "./plugins/composer-lines"
-    },
-    {
       "name": "deep-progress",
       "source": "./plugins/deep-progress"
     },
@@ -58,6 +50,10 @@
     {
       "name": "security-watch",
       "source": "./plugins/security-watch"
+    },
+    {
+      "name": "small-input",
+      "source": "./plugins/small-input"
     },
     {
       "name": "start-presets",

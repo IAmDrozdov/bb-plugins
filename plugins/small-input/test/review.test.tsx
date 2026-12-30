@@ -84,6 +84,16 @@ test("the list says who is chosen", async () => {
   expect(list().title).toBe("Demo · High · идёт\nGPT-9 · Extra High");
 });
 
+test("a choice made before the plugin was renamed still counts, a new one goes first", () => {
+  localStorage.setItem("composer-lines:reviewers-off", JSON.stringify([GPT]));
+  open();
+  expect(on()).toEqual([false, true]);
+  fireEvent.click(switches()[0]!);
+  cleanup();
+  open();
+  expect(on()).toEqual([true, true]);
+});
+
 test("the list closes on a press outside and on Escape, the panel under it stays open", () => {
   open();
   const bb = vi.fn();

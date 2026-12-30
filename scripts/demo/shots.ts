@@ -143,34 +143,14 @@ const shots: Record<string, () => Promise<void>> = {
     await shoot("reply-forms", "questions");
     await page.setViewportSize({ width: 1280, height: 800 });
   },
-  "composer-fold": async () => {
-    await thread("Отчёт по заказам");
-    const part = async () => {
-      await settle(700);
-      const box = (await page.locator("[data-follow-up-composer]:visible").first().boundingBox())!;
-      await guard("composer-fold/fold");
-      const clip = { x: box.x - 16, y: box.y - 16, width: box.width + 32, height: box.height + 32 };
-      return `<img width="${clip.width}" src="data:image/png;base64,${(await page.screenshot({ clip, animations: "disabled" })).toString("base64")}">`;
-    };
-    const folded = await part();
-    await page.keyboard.type("Добавь в отчёт возвраты");
-    const open = await part();
-    await page.keyboard.press("Meta+A");
-    await page.keyboard.press("Backspace");
-    await settle(700);
-    await page.setContent(`<!doctype html><meta charset="utf-8"><style>body{margin:0;padding:20px;display:inline-grid;gap:12px;background:#fff}</style>${folded}${open}`);
-    await settle(500);
-    const all = (await page.locator("body").boundingBox())!;
-    await shoot("composer-fold", "fold", { x: 0, y: 0, width: all.width, height: all.height });
-  },
-  "composer-lines": async () => {
+  "small-input": async () => {
     const field = page.locator("[data-promptbox] .ProseMirror:visible").first();
-    bb("plugin", "config", "composer-lines", "set", "oneLine", "true");
+    bb("plugin", "config", "small-input", "set", "oneLine", "true");
     const reviewers = [
       { provider: "codex", model: "gpt-6-sol", level: "xhigh", name: "GPT-6-Sol" },
       { provider: "acp-demo", model: "acp-default", level: "high", name: "Demo agent" },
     ];
-    bb("plugin", "config", "composer-lines", "set", "reviewers", JSON.stringify(reviewers));
+    bb("plugin", "config", "small-input", "set", "reviewers", JSON.stringify(reviewers));
     const windows = [{ label: "Weekly limit", kind: "weekly", usedPercent: 60, resetsAt: new Date(Date.now() + 3 * 24 * 3600_000).toISOString() }];
     await page.route("**/system/usage-limits*", (route) => route.fulfill({ json: { "claude-code": { status: "ok", accountEmail: null, planLabel: null, windows } } }));
     try {
@@ -182,14 +162,14 @@ const shots: Record<string, () => Promise<void>> = {
       await page.locator(".composer-ai-models:visible").click();
       await page.mouse.move(1270, 790);
       await settle(700);
-      await shoot("composer-lines", "one-line");
+      await shoot("small-input", "one-line");
       await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
       await page.keyboard.press("Meta+A");
       await page.keyboard.press("Backspace");
     } finally {
-      bb("plugin", "config", "composer-lines", "set", "oneLine", "false");
-      bb("plugin", "config", "composer-lines", "set", "reviewers", "");
+      bb("plugin", "config", "small-input", "set", "oneLine", "false");
+      bb("plugin", "config", "small-input", "set", "reviewers", "");
       await page.unroute("**/system/usage-limits*");
     }
     await thread("Отчёт по заказам");
@@ -200,7 +180,7 @@ const shots: Record<string, () => Promise<void>> = {
       }
       await settle(700);
       const box = (await page.locator("[data-promptbox]:visible").first().boundingBox())!;
-      await guard("composer-lines/lines");
+      await guard("small-input/lines");
       const clip = { x: box.x - 16, y: box.y - 16, width: box.width + 32, height: box.height + 50 };
       return `<img width="${clip.width}" src="data:image/png;base64,${(await page.screenshot({ clip, animations: "disabled" })).toString("base64")}">`;
     };
@@ -213,7 +193,7 @@ const shots: Record<string, () => Promise<void>> = {
     await page.setContent(`<!doctype html><meta charset="utf-8"><style>body{margin:0;padding:20px;display:inline-grid;gap:12px;background:#fff}</style>${one}${three}`);
     await settle(500);
     const all = (await page.locator("body").boundingBox())!;
-    await shoot("composer-lines", "lines", { x: 0, y: 0, width: all.width, height: all.height });
+    await shoot("small-input", "lines", { x: 0, y: 0, width: all.width, height: all.height });
   },
   "codex-limits": async () => {
     await thread("Фильтр по цене");

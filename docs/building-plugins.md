@@ -104,7 +104,7 @@ Targets: motion starts within two frames of the click, no dropped frames, no wor
   copy of the markup (`background-tasks/test/sidebar-dom.test.ts`), and show nothing when they are missing.
 - bb draws and removes rows at any time. Hold no element longer than one read.
 - Press bb's own button instead of copying what it does, and look at its side effects: the fold button of the message field
-  clears the selection of the page, and a selection put back into an editor takes the focus (`composer-fold/fold.ts`).
+  clears the selection of the page, and a selection put back into an editor takes the focus (`small-input/fold.ts`).
 - A thread row is covered by a transparent link, so hover and clicks land on the link, not on the name under it.
 - Open threads with `useBbNavigate()`. A plain link outside the plugin's own slot reloads the whole app.
 - Stopping an idle thread only unloads its agent; the next message starts it again. Holding its messages is a separate step

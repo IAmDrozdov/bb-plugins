@@ -1,5 +1,5 @@
 {
-  "name": "bb-plugin-composer-fold",
+  "name": "bb-plugin-small-input",
   "version": "0.1.0",
   "type": "module",
   "keywords": [
@@ -10,14 +10,17 @@
     "bbPluginSdk": ">=0.6.255"
   },
   "bb": {
-    "name": "Composer Fold",
-    "description": "The message field of a chat is folded to one line until you are in it.",
+    "name": "Small Input",
+    "description": "The message field takes one line, grows with the text and folds when you leave it. On request the whole composer of a chat is one line, with the model and the access behind one button.",
     "branding": {
-      "icon": "ChevronDown"
+      "icon": "TextCursorInput"
     },
     "server": "./server.ts",
-    "app": "./app.ts",
+    "app": "./app.tsx",
     "skills": []
+  },
+  "dependencies": {
+    "zod": "^4.6.5"
   },
   "devDependencies": {
     "@get-bb/plugin-sdk": "0.6.255",
@@ -35,8 +38,7 @@
     "react-dom": "^19.3.1",
     "sonner": "^2.0.8",
     "typescript": "^5.7.0",
-    "vitest": "^5.1.2",
-    "zod": "^4.6.5"
+    "vitest": "^5.1.2"
   },
   "private": true,
   "scripts": {
