@@ -14,14 +14,23 @@ export interface Browser {
   color: number;
 }
 export const BROWSERS: readonly Browser[] = [
-  { id: "work", name: "Рабочий", port: 9333, color: 0xff1a73e8 | 0 },
-  { id: "personal", name: "Личный", port: 9334, color: 0xff34a853 | 0 },
+  { id: "work", name: "Work", port: 9333, color: 0xff1a73e8 | 0 },
+  { id: "personal", name: "Personal", port: 9334, color: 0xff34a853 | 0 },
 ];
 export const browserOf = (id: BrowserId): Browser => BROWSERS.find((browser) => browser.id === id)!;
 
 const siteList = z.array(z.url({ protocol: /^https?$/ })).max(60).default([]);
 const sitesSchema = z.object({ work: siteList, personal: siteList }).strict();
 export type Sites = z.infer<typeof sitesSchema>;
+const linksSchema = z.object({ work: z.array(z.string().min(3)).default([]), personal: z.array(z.string().min(3)).default([]) }).strict();
+/** The setting with the addresses whose links belong to one browser; null when it is not valid. */
+export function parseLinks(text: string): z.infer<typeof linksSchema> | null {
+  try {
+    return linksSchema.parse(JSON.parse(text));
+  } catch {
+    return null;
+  }
+}
 export const NO_SITES = '{"work":[],"personal":[]}';
 
 /** The setting with the sites to sign in to → lists by browser; null when it is not valid. */
@@ -45,8 +54,8 @@ export const firstPreferences = ({ color }: Browser): string =>
 
 export type Mode = "agent" | "signin";
 
-/** `agent` listens on the port and starts hidden; `signin` is an ordinary window without the port. */
-export function openArguments(browser: Browser, profile: string, mode: Mode, urls: readonly string[] = []): string[] {
+/** `agent` listens on the port, without a window unless one is asked for; `signin` is an ordinary window without the port. */
+export function openArguments(browser: Browser, profile: string, mode: Mode, urls: readonly string[] = [], window = false): string[] {
   return [
     ...(mode === "agent" ? ["-g", "-j"] : []),
     "-n",
@@ -62,7 +71,9 @@ export function openArguments(browser: Browser, profile: string, mode: Mode, url
     // Many sites keep a sign-in only until Chrome quits. With this one it outlives a restart and a crash.
     "--restore-last-session",
     "--window-size=1280,900",
-    // A hidden window keeps drawing: agents and the page in bb look at it.
+    // With a window, every new tab of an agent would bring Chrome to the front of the user's screen.
+    ...(mode === "agent" && !window ? ["--headless=new", "--screen-info={1440x900}"] : []),
+    // A covered window keeps drawing: agents and the page in bb look at it.
     "--disable-backgrounding-occluded-windows",
     "--disable-renderer-backgrounding",
     "--disable-background-timer-throttling",
@@ -79,6 +90,13 @@ export function isAt(open: string, asked: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** The setting `windows`, "work, personal" → the browsers that keep a window; null when it names something else. */
+export function parseWindows(text: string): BrowserId[] | null {
+  const names = text.split(",").map((name) => name.trim()).filter((name) => name !== "");
+  const parsed = z.array(browserIdSchema).safeParse(names);
+  return parsed.success ? parsed.data : null;
 }
 
 /** What a typed address means: a full one, a bare host, or nothing usable. */

@@ -15,11 +15,10 @@ export interface Machine {
   sleep: (ms: number) => Promise<void>;
 }
 
-const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const START_STEPS = 60;
 const STEP_MS = 250;
 
-export function createChrome(machine: Machine) {
+export function createChrome(machine: Machine, keepsWindow: (id: BrowserId) => Promise<boolean> = async () => false) {
   /** One start or stop at a time per browser. */
   const queue = new Map<BrowserId, Promise<unknown>>();
   function inTurn<T>(id: BrowserId, work: () => Promise<T>): Promise<T> {
@@ -52,6 +51,14 @@ export function createChrome(machine: Machine) {
     throw new Error(`${browser.name} Chrome does not quit`);
   }
 
+  /** Hides the window of a browser that has one, as Cmd+H does. A start and a new tab show it; the page is drawn all the same. */
+  async function hide(browser: Browser): Promise<void> {
+    const now = await running(browser);
+    if (now?.mode !== "agent" || !(await keepsWindow(browser.id))) return;
+    const script = `ObjC.import("AppKit"); $.NSRunningApplication.runningApplicationWithProcessIdentifier(${now.pid}).hide`;
+    await machine.run("/usr/bin/osascript", ["-l", "JavaScript", "-e", script]).catch(() => undefined);
+  }
+
   async function start(browser: Browser, mode: Mode, urls: readonly string[] = []): Promise<void> {
     if (machine.platform !== "darwin") throw new Error("Agent browsers run on macOS only");
     if (mode === "agent" && (await machine.answers(browser.port))) throw new Error(`Port ${browser.port} is taken by another program`);
@@ -61,9 +68,9 @@ export function createChrome(machine: Machine) {
       await mkdir(join(profile, "Default"), { recursive: true, mode: 0o700 });
       await writeFile(preferences, firstPreferences(browser), { mode: 0o600 });
     }
-    await machine.run("/usr/bin/open", openArguments(browser, profile, mode, urls));
+    await machine.run("/usr/bin/open", openArguments(browser, profile, mode, urls, await keepsWindow(browser.id)));
     for (let step = 0; step < START_STEPS; step++) {
-      if (mode === "agent" ? await machine.answers(browser.port) : (await running(browser)) !== null) return;
+      if (mode === "agent" ? await machine.answers(browser.port) : (await running(browser)) !== null) return await hide(browser);
       await machine.sleep(STEP_MS);
     }
     throw new Error(`${browser.name} Chrome did not start`);
@@ -71,12 +78,7 @@ export function createChrome(machine: Machine) {
 
   return {
     running,
-    /** Opens pages in the running browser and brings its window to the front on the Mac. */
-    async open(browser: Browser, urls: readonly string[]): Promise<void> {
-      if ((await running(browser)) === null) throw new Error(`${browser.name} Chrome is not running`);
-      // A second start on the same profile hands its pages to the running one and ends.
-      await machine.run(CHROME, [`--user-data-dir=${profileOf(machine.dataDir, browser.id)}`, "--use-mock-keychain", "--password-store=basic", ...urls]);
-    },
+    hide,
     /** Starts the browser for agents unless it runs, in either mode. Says whether it had to. */
     ensure: (browser: Browser) =>
       inTurn(browser.id, async () => {

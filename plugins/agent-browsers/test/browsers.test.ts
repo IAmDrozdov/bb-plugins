@@ -2,9 +2,9 @@ import { mkdtemp, mkdir, readFile, rm, symlink, unlink } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { addressOf, browserOf, firstPreferences, isAt, NO_SITES, openArguments, parseSites, profileOf } from "../browsers";
+import { addressOf, browserOf, firstPreferences, isAt, NO_SITES, openArguments, parseSites, parseWindows, profileOf } from "../browsers";
 import { createChrome, type Machine } from "../chrome";
-import { countLabel } from "../count-label";
+import { stringsFor } from "../strings";
 import { typedBetween } from "../typed";
 
 describe("settings and addresses", () => {
@@ -27,21 +27,32 @@ describe("settings and addresses", () => {
     for (const bad of ["", "file:///etc/hosts", "javascript:alert(1)", "просто слова"]) expect(addressOf(bad)).toBeNull();
   });
 
-  it("listens on the port and stays hidden only for agents", () => {
+  it("listens on the port and has no window only for agents", () => {
     const work = browserOf("work");
     const agent = openArguments(work, "/p", "agent");
     expect(agent).toContain("--remote-debugging-port=9333");
     expect(agent.slice(0, 2)).toEqual(["-g", "-j"]);
     expect(agent).toContain("--restore-last-session");
+    expect(agent).toContain("--headless=new");
+    expect(openArguments(work, "/p", "agent", [], true).join(" ")).not.toContain("--headless");
     const signin = openArguments(work, "/p", "signin", ["https://acme.test/"]);
-    expect(signin.join(" ")).not.toMatch(/remote-debugging| -j/);
+    expect(signin.join(" ")).not.toMatch(/remote-debugging|headless| -j/);
     expect(signin.at(-1)).toBe("https://acme.test/");
   });
 });
 
+describe("the setting for windows", () => {
+  it("reads the browsers and refuses another name", () => {
+    expect(parseWindows("")).toEqual([]);
+    expect(parseWindows(" work, personal ")).toEqual(["work", "personal"]);
+    expect(parseWindows("work, other")).toBeNull();
+  });
+});
+
 describe("the list for the user", () => {
-  it("counts in Russian", () => {
-    expect([1, 2, 5, 11, 21, 112].map(countLabel)).toEqual(["1 дело для тебя", "2 дела для тебя", "5 дел для тебя", "11 дел для тебя", "21 дело для тебя", "112 дел для тебя"]);
+  it("counts in English and in Russian", () => {
+    expect([1, 2].map(stringsFor("en").tasks)).toEqual(["1 task for you", "2 tasks for you"]);
+    expect([1, 2, 5, 11, 21, 112].map(stringsFor("ru").tasks)).toEqual(["1 дело для тебя", "2 дела для тебя", "5 дел для тебя", "11 дел для тебя", "21 дело для тебя", "112 дел для тебя"]);
   });
 });
 
@@ -59,14 +70,19 @@ describe("starting and stopping", () => {
   /** pid → command line of the made-up processes. */
   let processes: Map<number, string>;
   let opened: string[][];
+  let hidden: string[];
   const work = browserOf("work");
   const lock = () => join(profileOf(dataDir, "work"), "SingletonLock");
-  const make = (over: Partial<Machine> = {}) =>
+  const make = (over: Partial<Machine> = {}, keepsWindow?: (id: string) => Promise<boolean>) =>
     createChrome({
       platform: "darwin",
       dataDir,
       async run(program, args) {
         if (program === "/bin/ps") return processes.get(Number(args.at(-1))) ?? Promise.reject(new Error("gone"));
+        if (program === "/usr/bin/osascript") {
+          hidden.push(args.at(-1)!);
+          return "";
+        }
         opened.push(args);
         processes.set(77, args.slice(args.indexOf("--args") + 1).join(" "));
         await symlink("mac-77", lock());
@@ -79,11 +95,12 @@ describe("starting and stopping", () => {
       answers: async (port) => [...processes.values()].some((command) => command.includes(`--remote-debugging-port=${port}`)),
       sleep: () => new Promise((resolve) => setTimeout(resolve, 1)),
       ...over,
-    });
+    }, keepsWindow);
   beforeEach(async () => {
     dataDir = await mkdtemp(join(tmpdir(), "agent-browsers-"));
     processes = new Map();
     opened = [];
+    hidden = [];
   });
   afterEach(() => rm(dataDir, { recursive: true, force: true }));
 
@@ -93,6 +110,16 @@ describe("starting and stopping", () => {
     expect(opened).toHaveLength(1);
     expect(await chrome.running(work)).toEqual({ pid: 77, mode: "agent" });
     expect(await readFile(join(profileOf(dataDir, "work"), "Default", "Preferences"), "utf8")).toBe(firstPreferences(work));
+  });
+
+  it("keeps a window for the browser that is asked to have one", async () => {
+    const chrome = make({}, async (id) => id === "work");
+    await chrome.ensure(work);
+    expect(opened[0]!.join(" ")).not.toContain("--headless");
+    expect(hidden).toHaveLength(1);
+    expect(hidden[0]).toContain("Identifier(77).hide");
+    await chrome.ensure(browserOf("personal")).catch(() => undefined);
+    expect(hidden).toHaveLength(1);
   });
 
   it("does not take a reused pid for the browser", async () => {

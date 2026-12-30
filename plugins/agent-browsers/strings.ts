@@ -1,0 +1,103 @@
+// Every word the user reads, in English and Russian. The setting `language` picks one.
+import type { BrowserId } from "./browsers";
+
+const en = {
+  names: { personal: "Personal", work: "Work" } as Record<BrowserId, string>,
+  tasks: (count: number) => (count === 1 ? "1 task for you" : `${count} tasks for you`),
+  waits: "An agent waits for you in the browser",
+  waitsHere: "waits for you",
+  openScreen: "Open the screen",
+  done: "Done",
+  doneHint: "The agent goes on",
+  remove: "Remove",
+  removeHint: "Remove, the agent hears nothing",
+  doInChrome: "Do this in the Chrome window on the Mac and press “Done”. The agent goes on by itself.",
+  doOnScreen: "Do this on the screen below and press “Done”. The agent goes on by itself.",
+  openForSignIn: "The browser is open for signing in as an ordinary Chrome, without agents.",
+  closed: "The browser is closed.",
+  starting: "Starting…",
+  giveBack: "Give it back to agents",
+  start: "Start",
+  showAsked: "Show the tab the agent asks about",
+  newTab: "New tab",
+  closeTab: "Close tab",
+  back: "Back",
+  reload: "Reload",
+  address: "Address",
+  screen: "The browser's screen",
+  noTabs: "All tabs are closed. Open one with “+”.",
+  connecting: "Connecting to the browser…",
+  confirm: "The site asks to confirm",
+  cancel: "Cancel",
+  ok: "OK",
+  textForPage: "Text for the page",
+  textHint: "Tap a field on the screen, then type here",
+  erase: "Erase a character",
+  enter: "Enter",
+  notRunning: "The browser is not running",
+  notAddress: "This does not look like a web address",
+  push: "An agent needs help in the browser",
+  openAgain: "The tab is closed. Open it again",
+  tryAgain: "Try again",
+  elsewhere: "This page is open on another device",
+  showHere: "Show it here",
+  openOutside: "Open in your own browser",
+  opening: "Opening…",
+  goOn: (browser: string) => `Done: everything is finished in the agents' browser “${browser}”. Go on from where you stopped.`,
+};
+
+/** «3 дела»: the noun with the right ending. */
+function things(count: number): string {
+  const [tens, ones] = [count % 100, count % 10];
+  if (tens > 10 && tens < 15) return "дел";
+  return ones === 1 ? "дело" : ones > 1 && ones < 5 ? "дела" : "дел";
+}
+
+const ru: typeof en = {
+  names: { personal: "Личный", work: "Рабочий" },
+  tasks: (count) => `${count} ${things(count)} для тебя`,
+  waits: "Агент ждёт тебя в браузере",
+  waitsHere: "ждёт тебя",
+  openScreen: "Открыть экран",
+  done: "Готово",
+  doneHint: "Агент продолжит работу",
+  remove: "Убрать",
+  removeHint: "Убрать, агенту ничего не отвечать",
+  doInChrome: "Сделай это в окне Chrome на Mac и нажми «Готово». Агент продолжит сам.",
+  doOnScreen: "Сделай это на экране ниже и нажми «Готово». Агент продолжит сам.",
+  openForSignIn: "Браузер открыт для входа как обычный Chrome, без агентов.",
+  closed: "Браузер сейчас закрыт.",
+  starting: "Запускаю…",
+  giveBack: "Вернуть агентам",
+  start: "Запустить",
+  showAsked: "Показать вкладку, о которой просит агент",
+  newTab: "Новая вкладка",
+  closeTab: "Закрыть вкладку",
+  back: "Назад",
+  reload: "Обновить",
+  address: "Адрес",
+  screen: "Экран браузера",
+  noTabs: "Все вкладки закрыты. Открой новую кнопкой «+».",
+  connecting: "Подключаюсь к браузеру…",
+  confirm: "Сайт просит подтверждение",
+  cancel: "Отмена",
+  ok: "ОК",
+  textForPage: "Текст для страницы",
+  textHint: "Нажми на поле на экране и печатай сюда",
+  erase: "Стереть символ",
+  enter: "Ввод",
+  notRunning: "Браузер сейчас не запущен",
+  notAddress: "Это не похоже на адрес сайта",
+  push: "Агенту нужна помощь в браузере",
+  openAgain: "Вкладка закрыта. Открыть снова",
+  tryAgain: "Попробовать снова",
+  elsewhere: "Страница открыта на другом устройстве",
+  showHere: "Показать здесь",
+  openOutside: "Открыть в своём браузере",
+  opening: "Открываю…",
+  goOn: (browser) => `Готово: в браузере агентов «${browser}» всё сделано. Продолжай с того же места.`,
+};
+
+export const LANGUAGES = ["en", "ru"] as const;
+export type Strings = typeof en;
+export const stringsFor = (language: unknown): Strings => (language === "ru" ? ru : en);

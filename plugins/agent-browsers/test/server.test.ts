@@ -13,8 +13,8 @@ async function make(mode: "agent" | null = "agent", settings: Record<string, str
   const chrome = {
     running: vi.fn(async () => (mode === null ? null : { pid: 1, mode })),
     ensure: vi.fn(async () => false),
+    hide: vi.fn(async () => undefined),
     restart: vi.fn(async () => undefined),
-    open: vi.fn(async () => undefined),
     states: vi.fn(async () => []),
   };
   const { bb, harness } = createFakePluginHost({ pluginId: "agent-browsers", settings, sdk: { threads: { send }, plugins: { callRpc } } } as never);
@@ -50,7 +50,7 @@ describe("the plugin", () => {
     expect(state.help).toMatchObject([{ why: "Войди в Acme", threadId: "thr_abcd1234", browser: "work" }]);
     expect(callRpc).toHaveBeenCalledWith(expect.objectContaining({ method: "notifications.send" }));
     await harness.behavior.callRpc("helpDone", { id: state.help[0]!.id });
-    expect(JSON.stringify(send.mock.calls)).toContain("Продолжай");
+    expect(JSON.stringify(send.mock.calls)).toContain("“Work”. Go on");
     expect(JSON.stringify(send.mock.calls)).not.toContain("Acme");
     expect(((await harness.behavior.callRpc("state", null)) as { help: unknown[] }).help).toEqual([]);
   });
@@ -63,12 +63,71 @@ describe("the plugin", () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it("opens the sites to sign in to as tabs, and in a window only when that is asked for", async () => {
+    const { harness, chrome } = await make("agent", { sites: '{"work":["https://acme.test/login"]}' });
+    const call = vi.fn(async () => ({ targetInfos: [] }));
+    const cdp = await import("../cdp");
+    vi.spyOn(cdp, "connectCdp").mockResolvedValue({ call, onEvent: () => undefined, onClose: () => undefined, close: () => undefined });
+    expect((await harness.behavior.runCli(["open-sites", "--browser", "work"])).exitCode).toBe(0);
+    expect(call).toHaveBeenCalledWith("Target.createTarget", { url: "https://acme.test/login", background: true });
+    expect(chrome.restart).not.toHaveBeenCalled();
+    await harness.behavior.runCli(["open-sites", "--browser", "work", "--without-port"]);
+    expect(chrome.restart).toHaveBeenCalledWith(expect.objectContaining({ id: "work" }), "signin", ["https://acme.test/login"]);
+  });
+
+  it("does not open the sites while the user signs in in a window", async () => {
+    const { harness, chrome } = await make("agent", { sites: '{"work":["https://acme.test/login"]}' });
+    chrome.running.mockResolvedValue({ pid: 1, mode: "signin" as never });
+    const result = await harness.behavior.runCli(["open-sites", "--browser", "work"]);
+    expect(result.exitCode).not.toBe(0);
+    expect(JSON.stringify(result)).toContain("restart --browser work");
+  });
+
+  it("speaks Russian when the setting says so", async () => {
+    const { harness, send, callRpc } = await make("agent", { language: "ru" });
+    await harness.behavior.runCli(ask, { threadId: "thr_abcd1234" } as never);
+    const { help } = (await harness.behavior.callRpc("state", null)) as { help: { id: string }[] };
+    await harness.behavior.callRpc("helpDone", { id: help[0]!.id });
+    expect(JSON.stringify(callRpc.mock.calls)).toContain("Агенту нужна помощь");
+    expect(JSON.stringify(send.mock.calls)).toContain("«Рабочий» всё сделано");
+  });
+
   it("leaves a browser alone that agents use already", async () => {
     for (const [mode, times] of [["agent", 0], [null, 1]] as const) {
       const { harness, chrome } = await make(mode);
       await harness.behavior.callRpc("start", { browser: "work" });
       expect(chrome.restart).toHaveBeenCalledTimes(times);
     }
+  });
+
+  it("gives a link a tab in its browser, the same one again, and moves it to the other browser", async () => {
+    const open: Record<number, string[]> = { 9333: [], 9334: [] };
+    const cdp = await import("../cdp");
+    vi.spyOn(cdp, "connectCdp").mockImplementation(async (port) => ({
+      call: async (method, params = {}) => {
+        const tabs = open[port]!;
+        if (method === "Target.createTarget") return { targetId: (tabs.push(`${port}-${tabs.length + 1}`), tabs.at(-1)!) };
+        if (method === "Target.closeTarget") tabs.splice(tabs.indexOf(params.targetId as string), 1);
+        return { targetInfos: tabs.map((targetId) => ({ targetId })) };
+      },
+      onEvent: () => undefined,
+      onClose: () => undefined,
+      close: () => undefined,
+    }));
+    const { harness } = await make("agent", { links: '{"work":["github.com/acme"]}' });
+    const link = { url: "https://github.com/acme/mono", threadId: "thr_abcd1234" };
+    const was = await harness.behavior.callRpc("openLink", link);
+    expect(was).toEqual({ browser: "work", tab: "9333-1" });
+    expect(await harness.behavior.callRpc("openLink", { ...link, was })).toEqual(was);
+    expect(await harness.behavior.callRpc("openLink", { url: "https://acme.test/", threadId: "thr_abcd1234" })).toEqual({ browser: "personal", tab: "9334-1" });
+    const moved = await harness.behavior.callRpc("openLink", { ...link, was, browser: "personal" });
+    expect(moved).toEqual({ browser: "personal", tab: "9334-2" });
+    expect(open[9333]).toEqual([]);
+    // The page still knows only the first tab.
+    expect(await harness.behavior.callRpc("openLink", { ...link, was })).toEqual(moved);
+    await harness.behavior.callRpc("closeLink", was);
+    expect(open[9334]).toEqual(["9334-1"]);
+    await expect(harness.behavior.callRpc("openLink", { ...link, url: "http://127.0.0.1:9333/json" })).rejects.toThrow();
   });
 
   it("takes back only the request of the thread that asks for it", async () => {

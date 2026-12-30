@@ -1,4 +1,4 @@
-// Runs only when asked: REAL_CHROME=1 npx vitest run test/real-chrome. Two hidden browsers on throwaway profiles.
+// Runs only when asked: REAL_CHROME=1 npx vitest run test/real-chrome. Two browsers without a window on throwaway profiles.
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer, type RequestListener, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -10,6 +10,7 @@ import { connectCdp, type Cdp } from "../cdp";
 import { createChrome, realMachine } from "../chrome";
 import type { ScreenMessage } from "../protocol";
 import { openScreen, type Screen } from "../screen";
+import { createViewers, type Viewers } from "../viewers";
 
 const work: Browser = { id: "work", name: "Work", port: 19333, color: -1 };
 const personal: Browser = { id: "personal", name: "Personal", port: 19334, color: -1 };
@@ -58,15 +59,15 @@ describe.skipIf(!process.env.REAL_CHROME)("on a real Chrome", () => {
     await rm(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }, 20_000);
 
-  async function look(browser: Browser) {
+  async function look(browser: Browser, { wanted, viewers, width = 390 }: { wanted?: string; viewers?: Viewers; width?: number } = {}) {
     const cdp = await connectCdp(browser.port);
     const out: ScreenMessage[] = [];
     let screen: Screen | null = null;
     screen = await openScreen(cdp, (message) => {
       out.push(message);
       if (message.t === "frame") void screen?.input({ t: "shown" });
-    });
-    await screen.input({ t: "size", size: { width: 390, height: 640 } });
+    }, { wanted, viewers });
+    await screen.input({ t: "size", size: { width, height: 640, scale: 2 } });
     const tabs = () => out.filter((message) => message.t === "tabs").at(-1)!;
     const title = () => tabs().tabs.find(({ id }) => id === tabs().current)?.title;
     return { screen, out, title, frames: () => out.filter((message) => message.t === "frame") };
@@ -88,8 +89,37 @@ describe.skipIf(!process.env.REAL_CHROME)("on a real Chrome", () => {
     await go(view, `${site}/`, "nobody");
     await view.screen.input({ t: "tap", x: 100, y: 40 });
     await vi.waitFor(() => expect(view.title()).toBe("me"), 5_000);
-    view.screen.close();
+    await view.screen.close();
   }, 30_000);
+
+  it("sends a resting page in the density of the viewer's screen", async () => {
+    const view = await look(work);
+    await go(view, `${account}/`, "Known");
+    await vi.waitFor(() => expect(view.frames().at(-1)).toMatchObject({ type: "png", width: 390, height: 640 }), 5_000);
+    const png = Buffer.from((view.frames().at(-1) as { data: string }).data, "base64");
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([780, 1280]);
+    await view.screen.close();
+  }, 20_000);
+
+  it("gives the page the size of the screen that has it, and the old size when that screen leaves", async () => {
+    const viewers = createViewers();
+    const wide = await look(work, { viewers, width: 700 });
+    await go(wide, `${account}/`, "Known");
+    const tab = (wide.out.filter((message) => message.t === "tabs").at(-1) as { current: string }).current;
+    await vi.waitFor(() => expect(wide.frames().at(-1)).toMatchObject({ type: "png", width: 700 }), 5_000);
+    const narrow = await look(work, { viewers, wanted: tab });
+    await vi.waitFor(() => expect(narrow.frames().at(-1)).toMatchObject({ type: "png", width: 390 }), 5_000);
+    expect(wide.out.at(-1)).toEqual({ t: "taken" });
+    wide.out.length = 0;
+    await narrow.screen.close();
+    await vi.waitFor(() => expect(wide.frames().at(-1)).toMatchObject({ type: "png", width: 700 }), 5_000);
+    // What the page itself says: its size is back too, not only the picture's.
+    const cdp = await connectCdp(work.port);
+    const { sessionId } = (await cdp.call("Target.attachToTarget", { targetId: tab, flatten: true })) as { sessionId: string };
+    expect(await cdp.call("Runtime.evaluate", { expression: "innerWidth", returnByValue: true }, sessionId)).toMatchObject({ result: { value: 700 } });
+    cdp.close();
+    await wide.screen.close();
+  }, 20_000);
 
   it("holds a button down and answers a dialog", async () => {
     const view = await look(personal);
@@ -103,7 +133,7 @@ describe.skipIf(!process.env.REAL_CHROME)("on a real Chrome", () => {
     await view.screen.input({ t: "dialog", accept: true });
     await click;
     await vi.waitFor(() => expect(view.title()).toBe("yes"), 5_000);
-    view.screen.close();
+    await view.screen.close();
   }, 30_000);
 
   it("keeps the sign-in over a restart, and the two browsers apart", async () => {
@@ -111,8 +141,7 @@ describe.skipIf(!process.env.REAL_CHROME)("on a real Chrome", () => {
     const [first, second] = await Promise.all([look(work), look(personal)]);
     await go(first, `${site}/`, "me");
     await go(second, `${site}/`, "nobody");
-    first.screen.close();
-    second.screen.close();
+    await Promise.all([first.screen.close(), second.screen.close()]);
   }, 40_000);
 
   it("refuses a passkey at once and lets no site store one", async () => {
@@ -132,6 +161,6 @@ describe.skipIf(!process.env.REAL_CHROME)("on a real Chrome", () => {
     expect(await ask(create("preferred"))).toBe("NotAllowedError at once");
     expect(await ask(create("discouraged"))).toBe("NotAllowedError at once");
     cdp.close();
-    view.screen.close();
+    await view.screen.close();
   }, 30_000);
 });

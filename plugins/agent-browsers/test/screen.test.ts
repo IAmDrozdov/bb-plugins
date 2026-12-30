@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Cdp, CdpEvent } from "../cdp";
 import { inputSchema, type ScreenMessage } from "../protocol";
 import { openScreen } from "../screen";
+import { createViewers, type Viewer } from "../viewers";
 
 function fakeChrome(pages: { targetId: string; url: string; openerId?: string }[]) {
   const calls: { method: string; params: Record<string, unknown>; sessionId?: string }[] = [];
@@ -26,7 +27,7 @@ describe("the screen", () => {
   it("shows the wanted tab, moves to a sign-in window it opens and comes back when that closes", async () => {
     const chrome = fakeChrome([{ targetId: "app", url: "https://acme.test/" }, { targetId: "mail", url: "https://mail.test/" }]);
     const out: ScreenMessage[] = [];
-    await openScreen(chrome.cdp, (message) => out.push(message), "app");
+    await openScreen(chrome.cdp, (message) => out.push(message), { wanted: "app" });
     const current = () => out.filter((message) => message.t === "tabs").at(-1)?.current;
     expect(current()).toBe("app");
     chrome.add({ targetId: "popup", url: "https://id.test/", openerId: "app" });
@@ -60,11 +61,101 @@ describe("the screen", () => {
   it("asks for the next picture only when the last one is on the screen", async () => {
     const chrome = fakeChrome([{ targetId: "app", url: "https://acme.test/" }]);
     const screen = await openScreen(chrome.cdp, () => undefined);
-    chrome.event("Page.screencastFrame", { data: "x", metadata: { deviceWidth: 390, deviceHeight: 640 }, sessionId: 5 }, "s-app");
+    const frame = (data: string, sessionId: number) => chrome.event("Page.screencastFrame", { data, metadata: { deviceWidth: 390, deviceHeight: 640 }, sessionId }, "s-app");
+    frame("before", 4);
+    await screen.input({ t: "shown" });
+    chrome.calls.length = 0;
+    frame("x", 5);
     expect(chrome.named("Page.screencastFrameAck")).toHaveLength(0);
     await screen.input({ t: "shown" });
     await screen.input({ t: "shown" });
     expect(chrome.named("Page.screencastFrameAck").map((call) => call.params)).toEqual([{ sessionId: 5 }]);
+  });
+
+  it("joins the turns of the wheel that wait for the page, and none across a click", async () => {
+    const chrome = fakeChrome([{ targetId: "app", url: "https://acme.test/" }]);
+    const screen = await openScreen(chrome.cdp, () => undefined);
+    const wheel = (dy: number) => screen.input({ t: "wheel", x: 1, y: 1, dx: 0, dy });
+    await Promise.all([wheel(1), wheel(2), wheel(3), screen.input({ t: "tap", x: 1, y: 1 }), wheel(4)]);
+    await settle();
+    expect(chrome.named("Input.dispatchMouseEvent").map(({ params }) => params.deltaY ?? params.type)).toEqual([6, "mouseMoved", "mousePressed", "mouseReleased", 4]);
+  });
+
+  /** Two screens of one browser, each with a connection of its own. */
+  function two() {
+    const viewers = createViewers();
+    const known: Viewer[] = [];
+    const watched = { ...viewers, join: (viewer: Viewer) => (known.push(viewer), viewers.join(viewer)) };
+    const open = async () => {
+      const chrome = fakeChrome([{ targetId: "app", url: "https://acme.test/" }]);
+      const out: ScreenMessage[] = [];
+      const index = known.length;
+      const screen = await openScreen(chrome.cdp, (message) => out.push(message), { viewers: watched });
+      const has = () => !known[index]!.at().away && chrome.named("Target.attachToTarget").length > chrome.named("Target.detachFromTarget").length;
+      return { chrome, out, screen, has };
+    };
+    return { open };
+  }
+
+  it("gives the tab to the last viewer who asked, and back when that one leaves", async () => {
+    const { open } = two();
+    const first = await open();
+    const second = await open();
+    expect([first.has(), second.has()]).toEqual([false, true]);
+    expect(first.out.at(-1)).toEqual({ t: "taken" });
+    // A window that the page opens belongs to the viewer who has it.
+    first.chrome.add({ targetId: "popup", url: "https://id.test/", openerId: "app" });
+    await settle();
+    expect(first.has()).toBe(false);
+    await first.screen.input({ t: "show", tab: "app" });
+    expect([first.has(), second.has()]).toEqual([true, false]);
+    await first.screen.close();
+    expect(second.has()).toBe(true);
+  });
+
+  it("leaves the tab with one viewer when two open at the same moment", async () => {
+    const { open } = two();
+    const both = await Promise.all([open(), open()]);
+    await settle();
+    expect(both.map(({ has }) => has()).filter(Boolean)).toHaveLength(1);
+    await both.find(({ has }) => has())!.screen.close();
+    expect(both.map(({ has }) => has()).filter(Boolean)).toHaveLength(1);
+  });
+
+  it("does not take the tab once its viewer has left", async () => {
+    const { open } = two();
+    const first = await open();
+    const call = first.chrome.cdp.call;
+    let release = () => {};
+    first.chrome.cdp.call = (method, params, sessionId) => (params?.type === "mouseReleased" ? new Promise((resolve) => (release = () => resolve({}))) : call(method, params, sessionId));
+    void first.screen.input({ t: "tap", x: 1, y: 1 });
+    await settle();
+    const second = await open();
+    void first.screen.input({ t: "show", tab: "app" });
+    await first.screen.close();
+    release();
+    await settle();
+    expect(second.has()).toBe(true);
+  });
+
+  it("closes its connection when Chrome does not answer at the start", async () => {
+    const chrome = fakeChrome([]);
+    let ended = 0;
+    chrome.cdp.close = () => void ended++;
+    chrome.cdp.call = () => Promise.reject(new Error("took too long"));
+    await expect(openScreen(chrome.cdp, () => undefined)).rejects.toThrow("took too long");
+    expect(ended).toBe(1);
+  });
+
+  it("stays with the one tab it was given, and shows nothing when that is gone", async () => {
+    const chrome = fakeChrome([{ targetId: "link", url: "https://acme.test/" }, { targetId: "mail", url: "https://mail.test/" }]);
+    const out: ScreenMessage[] = [];
+    await openScreen(chrome.cdp, (message) => out.push(message), { wanted: "link", only: true });
+    const current = () => out.filter((message) => message.t === "tabs").at(-1)?.current;
+    expect(current()).toBe("link");
+    chrome.event("Target.targetDestroyed", { targetId: "link" });
+    await settle();
+    expect(current()).toBeNull();
   });
 
   it("types a code key by key and a long text at once", async () => {

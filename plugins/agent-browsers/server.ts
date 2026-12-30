@@ -1,11 +1,15 @@
 // Keeps the two browsers running, shows their screens to the page in bb and carries agents' requests for help. See README.md.
 import { cliCommand, defineCli, defineRpcContract, PluginCliError, type BbPluginApi } from "@get-bb/plugin-sdk";
+import { homedir } from "node:os";
 import { z } from "zod";
-import { BROWSER_IDS, browserIdSchema, browserOf, isAt, NO_SITES, parseSites, type BrowserId } from "./browsers";
+import { BROWSER_IDS, browserIdSchema, browserOf, isAt, NO_SITES, parseLinks, parseSites, parseWindows, type BrowserId } from "./browsers";
 import { connectCdp } from "./cdp";
 import { createChrome, realMachine, type Chrome } from "./chrome";
+import { foldersOf, isInside, isSite, ownerOf } from "./links";
 import { inputSchema, type ScreenMessage } from "./protocol";
 import { openScreen, type Screen } from "./screen";
+import { LANGUAGES, stringsFor } from "./strings";
+import { createViewers } from "./viewers";
 
 const CHANGED = "changed";
 const HELP = "help";
@@ -28,6 +32,8 @@ const stateSchema = z.object({
 export type State = z.infer<typeof stateSchema>;
 const browserInput = z.object({ browser: browserIdSchema }).strict();
 const done = z.object({ ok: z.literal(true) });
+const place = z.object({ browser: browserIdSchema, tab: z.string().max(100) });
+export type Place = z.infer<typeof place>;
 
 export const rpcContract = defineRpcContract({
   state: {
@@ -39,25 +45,48 @@ export const rpcContract = defineRpcContract({
   helpDone: { input: z.object({ id: z.string() }).strict(), output: done },
   /** The user takes a request away; the agent hears nothing. */
   helpDrop: { input: z.object({ id: z.string() }).strict(), output: done },
+  /** A link from a chat → its tab. `was` is the tab it had: that one again while it is open, a new one instead when another browser is asked for. */
+  openLink: {
+    input: z.object({ url: z.url({ protocol: /^https?$/ }).max(4_000), threadId: z.string(), browser: browserIdSchema.optional(), was: place.optional() }).strict(),
+    output: place,
+  },
+  closeLink: { input: place.strict(), output: done },
 });
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-export function createPlugin(makeChrome: (dataDir: string) => Chrome) {
+export function createPlugin(makeChrome: (dataDir: string, keepsWindow: (id: BrowserId) => Promise<boolean>) => Chrome) {
   return async function plugin(bb: BbPluginApi) {
     const settings = bb.settings.define({
-      enabled: { type: "boolean", label: "Держать браузеры запущенными", default: false },
+      enabled: { type: "boolean", label: "Keep the browsers running", default: false },
+      language: { type: "select", label: "Language", options: [...LANGUAGES], experimental_optionLabels: { en: "English", ru: "Русский" }, default: "en" },
       sites: {
         type: "string",
-        label: "Сайты для входа",
+        label: "Sites to sign in to by hand (JSON)",
         experimental_multiline: true,
-        experimental_schema: z.string().refine((value) => parseSites(value) !== null, 'Нужен JSON вида {"work":["https://…"],"personal":["https://…"]}'),
+        experimental_schema: z.string().refine((value) => parseSites(value) !== null, 'Expected JSON like {"work":["https://…"],"personal":["https://…"]}'),
         default: NO_SITES,
       },
-      accounts: { type: "string", label: "Каким аккаунтом входить на какой сайт (памятка агентам)", experimental_multiline: true, default: "" },
+      windows: {
+        type: "string",
+        label: "Browsers with a window of their own, by commas: work, personal. For a site that refuses one without a window",
+        experimental_schema: z.string().refine((value) => parseWindows(value) !== null, "Expected work, personal, both by a comma, or nothing"),
+        default: "",
+      },
+      openLinks: { type: "boolean", label: "Open links from chats in these browsers, beside the chat", default: false },
+      links: {
+        type: "string",
+        label: "Whose link it is (JSON): addresses by browser",
+        experimental_multiline: true,
+        experimental_schema: z.string().refine((value) => parseLinks(value) !== null, 'Expected JSON like {"work":["github.com/acme"],"personal":["github.com/me"]}'),
+        default: NO_SITES,
+      },
+      workFolders: { type: "string", label: "Project folders whose other links open in the work browser, by commas", default: "" },
+      accounts: { type: "string", label: "Which account belongs to which site (a note for agents)", experimental_multiline: true, default: "" },
     });
-    const chrome = makeChrome(bb.server.experimental_dataDir);
+    const chrome = makeChrome(bb.server.experimental_dataDir, async (id) => (parseWindows((await settings.get()).windows) ?? []).includes(id));
     const changed = () => bb.realtime.publish(CHANGED, null);
+    const words = async () => stringsFor((await settings.get()).language);
 
     let wake = () => {};
     settings.onChange(() => wake());
@@ -94,6 +123,28 @@ export function createPlugin(makeChrome: (dataDir: string) => Chrome) {
     bb.events.on("thread.archived", ({ thread }) => forget(thread.id));
     bb.events.on("thread.deleted", ({ thread }) => forget(thread.id));
 
+    /** A link's first tab → where the link is now: the page in bb keeps the first one. */
+    const moved = new Map<string, Place>();
+    const nowAt = (was: Place): Place => moved.get(was.tab) ?? was;
+    async function onPort<T>(id: BrowserId, work: (call: Awaited<ReturnType<typeof connectCdp>>["call"]) => Promise<T>): Promise<T> {
+      const cdp = await connectCdp(browserOf(id).port);
+      try {
+        return await work(cdp.call);
+      } finally {
+        cdp.close();
+      }
+    }
+    const closeTab = ({ browser, tab }: Place) => onPort(browser, (call) => call("Target.closeTarget", { targetId: tab })).then(() => undefined, () => undefined);
+    async function browserFor(url: string, threadId: string): Promise<BrowserId> {
+      const { links, workFolders } = await settings.get();
+      const owner = ownerOf(url, parseLinks(links) ?? { work: [], personal: [] });
+      const folders = foldersOf(workFolders, homedir());
+      if (owner !== null || folders.length === 0) return owner ?? "personal";
+      const { projectId } = await bb.sdk.threads.get({ threadId });
+      const project = (await bb.sdk.projects.list({ includePersonal: true })).find(({ id }) => id === projectId);
+      return project?.sources.some(({ path }) => path && isInside(path, folders)) ? "work" : "personal";
+    }
+
     /** Requests being answered: a second press, from another device too, must not send the agent on twice. */
     const answering = new Set<string>();
 
@@ -115,7 +166,8 @@ export function createPlugin(makeChrome: (dataDir: string) => Chrome) {
           const item = (await readHelp()).find((help) => help.id === id);
           if (item === undefined) return { ok: true as const };
           // The agent's own words stay out: this message carries the user's name.
-          const text = `Готово: в браузере агентов «${browserOf(item.browser).name}» всё сделано. Продолжай с того же места.`;
+          const t = await words();
+          const text = t.goOn(t.names[item.browser]);
           await bb.sdk.threads.send({ threadId: item.threadId, mode: "auto", input: [{ type: "text", text, mentions: [] }] });
           await editHelp((list) => list.filter((help) => help.id !== id));
           return { ok: true as const };
@@ -127,8 +179,33 @@ export function createPlugin(makeChrome: (dataDir: string) => Chrome) {
         await editHelp((list) => list.filter((help) => help.id !== id));
         return { ok: true as const };
       },
+      async openLink({ url, threadId, browser: asked, was }) {
+        if (!isSite(url, "")) throw new Error("Not a site of the internet");
+        const before = was === undefined ? null : nowAt(was);
+        const browser = asked ?? before?.browser ?? (await browserFor(url, threadId));
+        const now = await onPort(browser, async (call) => {
+          if (before !== null && before.browser === browser) {
+            const { targetInfos } = (await call("Target.getTargets")) as { targetInfos: { targetId: string }[] };
+            if (targetInfos.some(({ targetId }) => targetId === before.tab)) return before;
+          }
+          const { targetId } = (await call("Target.createTarget", { url, background: true })) as { targetId: string };
+          await chrome.hide(browserOf(browser));
+          return { browser, tab: targetId };
+        });
+        if (was !== undefined && before !== null && now.tab !== before.tab) {
+          moved.set(was.tab, now);
+          if (before.browser !== browser) await closeTab(before);
+        }
+        return now;
+      },
+      async closeLink(was) {
+        await closeTab(nowAt(was));
+        moved.delete(was.tab);
+        return { ok: true as const };
+      },
     });
 
+    const viewers = createViewers();
     bb.http.experimental_websocket("/screen", ({ url }) => {
       const browser = browserIdSchema.safeParse(url.searchParams.get("browser"));
       let screen: Promise<Screen> | null = null;
@@ -141,10 +218,16 @@ export function createPlugin(makeChrome: (dataDir: string) => Chrome) {
           screen = (async () => {
             const cdp = await connectCdp(browserOf(browser.data).port);
             cdp.onClose(() => socket.readyState === 1 && socket.close(1012, "Chrome closed"));
-            return await openScreen(cdp, send, url.searchParams.get("tab"));
+            return await openScreen(cdp, send, {
+              wanted: url.searchParams.get("tab"),
+              only: url.searchParams.has("only"),
+              words: await words(),
+              onOpened: () => void chrome.hide(browserOf(browser.data)),
+              viewers,
+            });
           })();
-          screen.catch(() => {
-            send({ t: "error", message: "Браузер сейчас не запущен" });
+          screen.catch(async () => {
+            send({ t: "error", message: (await words()).notRunning });
             if (socket.readyState === 1) socket.close(1013, "Chrome is not running");
           });
         },
@@ -159,7 +242,7 @@ export function createPlugin(makeChrome: (dataDir: string) => Chrome) {
           if (input.success) await (await screen?.catch(() => null))?.input(input.data);
         },
         async onClose() {
-          (await screen?.catch(() => null))?.close();
+          await (await screen?.catch(() => null))?.close();
         },
       };
     });
@@ -210,7 +293,7 @@ export function createPlugin(makeChrome: (dataDir: string) => Chrome) {
               const tab = mode === "agent" ? await tabFor(browser, options.url) : null;
               await editHelp((list) => [...list.filter((item) => item.threadId !== threadId || item.browser !== browser), { id: crypto.randomUUID(), threadId, browser, tab, why, at: Date.now() }]);
               await bb.sdk.plugins
-                .callRpc({ pluginId: PUSH, method: "notifications.send", input: { title: "Агенту нужна помощь в браузере", body: why, threadId }, outputSchema: z.unknown() })
+                .callRpc({ pluginId: PUSH, method: "notifications.send", input: { title: (await words()).push, body: why, threadId }, outputSchema: z.unknown() })
                 .catch((error: unknown) => bb.log.warn(`Notification: ${message(error)}`));
               return { exitCode: 0, stdout: "Asked. End your turn now: when the user is done, bb sends a message to this thread." };
             },
@@ -224,10 +307,10 @@ export function createPlugin(makeChrome: (dataDir: string) => Chrome) {
             },
           }),
           "open-sites": cliCommand({
-            summary: "Open the sites from the plugin's settings for the user to sign in to, in front of them on the Mac",
+            summary: "Open the sites from the plugin's settings for the user to sign in to on the live screen",
             options: {
               browser: browserOption,
-              "without-port": { type: "boolean", description: "Restart as an ordinary Chrome first, for a site that refuses a browser agents can use. `restart` ends it" },
+              "without-port": { type: "boolean", description: "Open them in an ordinary Chrome window on the Mac instead, for a site that refuses a browser agents can use. `restart` ends it" },
             },
             async run({ options }) {
               const browser = browserIdSchema.parse(options.browser);
@@ -236,7 +319,9 @@ export function createPlugin(makeChrome: (dataDir: string) => Chrome) {
               if (options["without-port"] === true) await chrome.restart(browserOf(browser), "signin", sites);
               else {
                 await chrome.ensure(browserOf(browser));
-                await chrome.open(browserOf(browser), sites);
+                if ((await chrome.running(browserOf(browser)))?.mode === "signin") throw new PluginCliError(`The ${browser} browser is open in a window for sign-in`, { code: "signing_in", hint: `When the user is done, run \`bb agent-browser restart --browser ${browser}\` first.` });
+                await onPort(browser, (call) => Promise.all(sites.map((url) => call("Target.createTarget", { url, background: true }))));
+                await chrome.hide(browserOf(browser));
               }
               changed();
               return { exitCode: 0, stdout: `Opened ${sites.length} sites` };
@@ -257,4 +342,4 @@ export function createPlugin(makeChrome: (dataDir: string) => Chrome) {
   };
 }
 
-export default createPlugin((dataDir) => createChrome(realMachine(dataDir)));
+export default createPlugin((dataDir, keepsWindow) => createChrome(realMachine(dataDir), keepsWindow));

@@ -20,10 +20,11 @@
 .ab-bar { display: flex; flex: none; gap: 6px; margin: 0; }
 .ab-bar input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--background); color: var(--foreground); font-size: 16px; }
 .ab-box { position: relative; display: flex; flex: 1; min-height: 0; align-items: flex-start; justify-content: center; overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: var(--muted); }
-.ab-box img { max-width: 100%; max-height: 100%; opacity: 0; transition: opacity 350ms; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: default; }
+.ab-box img { flex: none; max-width: none; opacity: 0; transition: opacity 350ms; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: default; }
 .ab-box img[data-live] { opacity: 1; }
 .ab-wait, .ab-empty { margin: auto; color: var(--muted-foreground); font-size: 14px; }
-.ab-wait { position: absolute; inset: 0; display: grid; place-items: center; }
+.ab-wait { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; }
+.ab-wait p { margin: 0; }
 .ab-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
 .ab-note { flex: none; margin: 0; color: var(--destructive); font-size: 13px; }
 .ab-dialog { position: absolute; inset: auto 12px 12px; display: flex; align-items: center; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); box-shadow: 0 8px 30px rgb(0 0 0 / 0.18); }
@@ -53,3 +54,17 @@
 .ab-row-head[aria-expanded="true"] svg { transform: rotate(180deg); }
 @media (hover: none) { .ab-drop { width: 42px; min-height: 42px; } .ab-todos div button { min-height: 42px; font-size: 14px; } }
 @media (prefers-reduced-motion: reduce) { .ab-page *, .ab-card, .ab-card *, .ab-mark i, .ab-row * { transition: none !important; } }
+.ab-link { gap: 6px; padding: 6px; }
+.ab-link .ab-segments { flex: none; width: auto; }
+.ab-link .ab-segments button { padding: 0 10px; }
+.ab-link a.ab-plain { display: grid; place-items: center; text-decoration: none; }
+.ab-link .ab-box { border-radius: 10px; }
+/* With a mouse a click on the page is enough to type: the field only listens. */
+@media (hover: hover) and (pointer: fine) {
+  .ab-link { position: relative; }
+  .ab-link .ab-type { position: absolute; bottom: 0; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
+  .ab-link .ab-bar input { height: 32px; font-size: 13px; }
+  .ab-link .ab-plain { min-width: 32px; min-height: 32px; }
+  .ab-link .ab-segments button { min-height: 28px; font-size: 13px; }
+}
+@media (max-width: 640px) { .ab-link .ab-bar:not(.ab-type) { flex-wrap: wrap; } .ab-link .ab-bar:not(.ab-type) input { order: 1; flex-basis: 100%; } }
