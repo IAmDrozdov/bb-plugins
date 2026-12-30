@@ -15,6 +15,7 @@ import { Inside, useSidebarDom } from "./sidebar-dom";
 import { ThreadBadges, useChatGit } from "./thread-badges";
 import { THREADS } from "./threads-group";
 import { THREADS_CSS, ThreadsGroup } from "./threads-group-view";
+import { useDockBadge } from "./use-dock";
 
 // bb's own status glyphs, on a header's right edge and on a thread row, give way to the dots;
 // the header's glyph keeps its slot, so the row's buttons stay put on a phone.
@@ -74,7 +75,7 @@ ${ROW}:not(${ACTIVE_ROW}) > :has(> a[data-sidebar-thread-id]) { padding-right: 0
 `;
 
 export function Sidebar() {
-  const { threads: listed, projects } = experimental_useSidebarThreads();
+  const { threads: listed, projects, status } = experimental_useSidebarThreads();
   const asking = useAsking(listed);
   const ready = useReady();
   const threads = useMemo(() => markReady(markAsking(listed, asking), ready), [listed, asking, ready]);
@@ -82,6 +83,7 @@ export function Sidebar() {
   useFoldOnClick();
   useFullTitle();
   useFullWidthDrawer();
+  useDockBadge(threads, status === "ready");
   const git = useChatGit(threads);
   const threadById = useMemo(() => new Map(threads.map((thread) => [thread.id, thread])), [threads]);
   const names = new Map(projects.filter((project) => !project.isPersonal).map((project) => [project.id, project.name]));

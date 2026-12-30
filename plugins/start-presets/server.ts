@@ -7,6 +7,7 @@ import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { chatGitSchema, createChatGit } from "./chat-git";
 import { configSchema, DEFAULT_CONFIG, type Config } from "./config";
+import { DOCK_LABELS } from "./dock";
 import { modeSchema } from "./notify";
 import { createNotify } from "./notify-server";
 import { hasQuestions } from "./questions";
@@ -121,6 +122,14 @@ export default async function plugin(bb: BbPluginApi) {
       label: "Префиксы тикетов",
       description: "Через запятую, например TASK, OPS. Название чата про тикет начинается с [TASK-101]. Пусто: выключено.",
       default: "",
+    },
+    dockBadge: {
+      type: "select",
+      label: "Число на значке в Dock",
+      description: "Какие чаты считает красный кружок на значке bb. Только в приложении bb на компьютере, не в браузере.",
+      options: Object.keys(DOCK_LABELS),
+      experimental_optionLabels: DOCK_LABELS,
+      default: "all",
     },
   });
 

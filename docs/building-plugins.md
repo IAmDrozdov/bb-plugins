@@ -103,6 +103,8 @@ Targets: motion starts within two frames of the click, no dropped frames, no wor
 - Open threads with `useBbNavigate()`. A plain link outside the plugin's own slot reloads the whole app.
 - Stopping an idle thread only unloads its agent; the next message starts it again. Holding its messages is a separate step
   (`running-now`), and a wrong one while its parent still works.
+- The number on the Dock icon is bb's, and its page sends it again after every change of the list: the last report wins
+  (`start-presets/dock.ts`). macOS hides it while notifications of bb are off, so check that before the code.
 - bb's summary status hides facts: an unread thread can still run background work, and one that ended on a form is
   waiting. Read the fields behind it.
 
